@@ -4,7 +4,10 @@
   "version": "0.1.0",
   "description": "LoveSync — Our little world. A private digital home for two people in a long-distance relationship.",
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev": "npm run dev -w @lovesync/server & npm run dev -w @lovesync/web",
     "build": "npm run build -w @lovesync/shared && npm run build -w @lovesync/web && npm run build -w @lovesync/server",
@@ -15,5 +18,10 @@
     "db:seed": "npm run db:seed -w @lovesync/server",
     "start": "npm run start -w @lovesync/server"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
 }
