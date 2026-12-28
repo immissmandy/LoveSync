@@ -1,0 +1,19 @@
+{
+  "name": "lovesync",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LoveSync — Our little world. A private digital home for two people in a long-distance relationship.",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w @lovesync/server & npm run dev -w @lovesync/web",
+    "build": "npm run build -w @lovesync/shared && npm run build -w @lovesync/web && npm run build -w @lovesync/server",
+    "typecheck": "npm run typecheck -w @lovesync/shared && npm run typecheck -w @lovesync/web && npm run typecheck -w @lovesync/server",
+    "lint": "npm run lint -w @lovesync/web && npm run lint -w @lovesync/server",
+    "test": "npm run test -w @lovesync/shared && npm run test -w @lovesync/server && npm run test -w @lovesync/web",
+    "db:migrate": "npm run db:migrate -w @lovesync/server",
+    "db:seed": "npm run db:seed -w @lovesync/server",
+    "start": "npm run start -w @lovesync/server"
+  },
+  "engines": { "node": ">=22" }
+}
