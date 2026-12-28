@@ -47,7 +47,34 @@ import { useUiStore } from '../lib/store.js';
 const QUICK_EMOJIS = ['❤️', '🥺', '✨', '🥰', '🤗', '🌙', '🐾', '☕', '🌸', '💌', '😴', '🎶'];
 
 export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary }) {
-  const { online, socketConnected, pushToast, e2eeUnlockedAt } = useUiStore();
+  const { language, online, socketConnected, pushToast, e2eeUnlockedAt } = useUiStore();
+  const en = language === 'en';
+  const gesture = useRef<{ x: number; y: number; timer: number } | null>(null);
+  const suppressClick = useRef(false);
+  function cancelGesture() {
+    if (gesture.current) window.clearTimeout(gesture.current.timer);
+    gesture.current = null;
+  }
+  useEffect(() => cancelGesture, []);
+  async function remember(msg: MessageDTO) {
+    try {
+      await apiFetch('/api/memories', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: 'message',
+          title: en ? 'A message from us' : 'Eine Nachricht von uns',
+          note: msg.text || msg.stickerId || undefined,
+          refId: msg.id,
+          attachmentId: msg.attachment?.id,
+          occurredAt: msg.createdAt,
+        }),
+      });
+      pushToast(en ? 'Saved to album' : 'Im Album gespeichert', 'success');
+      setActiveMenuId(null);
+    } catch {
+      pushToast(dict.common.unknownError, 'error');
+    }
+  }
   const [messages, setMessages] = useState<MessageDTO[]>([]);
   const [decryptedMap, setDecryptedMap] = useState<Record<string, string | null>>({});
   const [hasMore, setHasMore] = useState(false);
@@ -591,7 +618,9 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
           </div>
         )}
 
-        {shownList.map((msg) => {
+        {shownList.map((msg,index) => {
+          const next=shownList[index+1];
+          const grouped=!searchOpen&&next?.senderId===msg.senderId&&Math.abs(Date.parse(next.createdAt)-Date.parse(msg.createdAt))<300000;
           const isMine = msg.senderId === data.me.id;
           const isDeleted = Boolean(msg.deletedAt);
           const isAudio = Boolean(msg.attachment?.mimeType.startsWith('audio/'));
@@ -609,7 +638,27 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
               }`}
             >
               <div
+                onTouchStart={e=>{
+                  cancelGesture();suppressClick.current=false;
+                  const touch=e.touches[0];
+                  if(!touch||e.touches.length!==1||searchOpen||isDeleted)return;
+                  gesture.current={x:touch.clientX,y:touch.clientY,timer:window.setTimeout(()=>{
+                    suppressClick.current=true;setActiveMenuId(msg.id);cancelGesture();
+                  },480)};
+                }}
+                onTouchMove={e=>{
+                  const start=gesture.current,touch=e.touches[0];
+                  if(!start||!touch)return;
+                  const dx=Math.abs(touch.clientX-start.x);
+                  if(Math.abs(touch.clientY-start.y)>16){cancelGesture();return}
+                  if(dx>8)window.clearTimeout(start.timer);
+                  if(dx>55){setReplyTo(msg);setActiveMenuId(null);suppressClick.current=true;cancelGesture()}
+                }}
+                onTouchEnd={cancelGesture}
+                onTouchCancel={cancelGesture}
+                onContextMenu={e=>{if(!isDeleted&&!searchOpen){e.preventDefault();setActiveMenuId(msg.id)}}}
                 onClick={() => {
+                  if(suppressClick.current){suppressClick.current=false;return}
                   if (searchOpen) {
                     scrollToMessage(msg.id);
                     return;
@@ -689,7 +738,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                 )}
 
                 <div className={`mt-1 flex items-center gap-1 text-[10px] text-[var(--text-muted)] ${isMine ? 'justify-end' : 'justify-start'}`}>
-                  <span>{timeLabel}</span>
+                  {!grouped&&<span>{timeLabel}</span>}
                   {msg.editedAt && !isDeleted && <span>· {dict.chat.edited}</span>}
                   {isMine && msg.localStatus === 'queued' && (
                     <span title={dict.chat.queued}><Clock className="h-3 w-3" /></span>
@@ -724,7 +773,8 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
               )}
 
               {activeMenuId === msg.id && !isDeleted && !searchOpen && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 shadow-md">
+                <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 shadow-md">
+                  {!msg.localStatus&&<button className="ls-btn-soft text-sm" onClick={()=>remember(msg)}>{en?'Save to album':'Ins Erinnerungsalbum'}</button>}
                   {REACTION_EMOJIS.map((emoji) => (
                     <button
                       key={emoji}
@@ -828,6 +878,10 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         </div>
       )}
 
+      {!recording&&!editing&&<div className="flex gap-2 overflow-x-auto py-1">
+        {(en?['Just listen, please','I need some closeness','Tell me more']:['Bitte nur zuhören','Ich brauche gerade Nähe','Erzähl mir mehr']).map(phrase=>
+          <button key={phrase} className="ls-chip shrink-0" onClick={()=>setText(value=>value?value+' · '+phrase:phrase)}>{phrase}</button>)}
+      </div>}
       {/* Voice recording bar or composer */}
       {recording ? (
         <div className="ls-card flex items-center justify-between gap-2 p-2.5">

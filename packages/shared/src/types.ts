@@ -347,6 +347,7 @@ export interface TouchCountdownPayload {
 export interface ServerToClientEvents {
   'presence:update': (payload: { participantId: string; isOnline: boolean; lastSeenAt: string }) => void;
   'room:joined': (payload: { partner: ParticipantDTO }) => void;
+  'plans:updated': () => void;
   'room:updated': (payload: { settings: RoomSettingsDTO; reunion: ReunionDTO | null }) => void;
   'participant:updated': (payload: { participant: ParticipantDTO }) => void;
   'heart:received': (payload: HeartSignalDTO) => void;
@@ -437,3 +438,8 @@ export interface ClientToServerEvents {
     ack?: (res: { ok: boolean; error?: string }) => void,
   ) => void;
 }
+
+export type Plan = { id: string; author: string } & (
+  | { kind: 'wish'; title: string }
+  | { kind: 'slot'; start: string; end: string }
+);

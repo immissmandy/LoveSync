@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import type { Plan } from '@lovesync/shared';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import {
@@ -96,6 +98,123 @@ export function registerFeatureRoutes(
   hub: RealtimeHub,
 ) {
   const requireAuth = createSessionPreHandler(prisma);
+
+
+  const planAction = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('wish'), title: z.string().trim().min(1).max(80) }),
+    z.object({ kind: z.literal('slot'), start: z.iso.datetime(), end: z.iso.datetime() }),
+    z.object({ kind: z.literal('remove'), id: z.uuid() }),
+    z.object({ kind: z.literal('complete'), id: z.uuid() }),
+  ]);
+  const activePlans = (plans: unknown) =>
+    (plans as Plan[]).filter((plan) => plan.kind === 'wish' || Date.parse(plan.end) > Date.now());
+  app.get('/api/plans', { preHandler: requireAuth }, async (req) => {
+    const room = await prisma.room.findUniqueOrThrow({
+      where: { id: req.auth!.roomId },
+      select: { plans: true },
+    });
+    return activePlans(room.plans);
+  });
+  app.post('/api/plans', { preHandler: requireAuth }, async (req) => {
+    const { roomId, participantId } = req.auth!;
+    const action = parseOrThrow(planAction, req.body);
+    const memory = await prisma.$transaction(async (tx) => {
+      const [room] = await tx.$queryRaw<
+        { plans: Plan[] }[]
+      >`SELECT plans FROM "Room" WHERE id = ${roomId} FOR UPDATE`;
+      if (!room) throw new AppError(404, 'ROOM_NOT_FOUND', 'Room unavailable');
+      let plans = activePlans(room.plans);
+      let created = null;
+      if ('id' in action) {
+        const item = plans.find((p) => p.id === action.id);
+        if (!item || (item.kind === 'slot' && item.author !== participantId))
+          throw new AppError(404, 'PLAN_NOT_FOUND', 'Plan unavailable');
+        if (action.kind === 'complete' && item.kind === 'wish') {
+          created = await tx.memory.create({
+            data: {
+              roomId,
+              createdById: participantId,
+              kind: 'MILESTONE',
+              title: item.title,
+              refId: item.id,
+            },
+            include: { attachment: true },
+          });
+        }
+        plans = plans.filter((p) => p.id !== item.id);
+      } else {
+        if (
+          plans.length >= 200 ||
+          (action.kind === 'slot' && Date.parse(action.end) <= Math.max(Date.now(), Date.parse(action.start)))
+        )
+          throw new AppError(400, 'INVALID_PLAN', 'Invalid interval or list full');
+        plans.push({ ...action, author: participantId, id: crypto.randomUUID() });
+      }
+      await tx.room.update({ where: { id: roomId }, data: { plans } });
+      return created;
+    });
+    if (memory) hub.emitToRoom(roomId, 'memory:created', mapMemory(memory));
+    hub.emitToRoom(roomId, 'plans:updated');
+    return { ok: true };
+  });
+
+  app.get('/api/album/today', { preHandler: requireAuth }, async (req) => {
+    const { roomId } = req.auth!;
+    const tz = await getRoomTimezone(prisma, roomId);
+    const today = dateKeyInTimezone(new Date(), tz);
+    const lastYear = String(Number(today.slice(0, 4)) - 1) + today.slice(4);
+    const day = Date.parse(lastYear);
+    const rows = await prisma.memory.findMany({
+      where: {
+        roomId,
+        OR: [
+          { refId: 'day:' + today },
+          { occurredAt: { gte: new Date(day - 86400000), lt: new Date(day + 172800000) } },
+        ],
+      },
+      include: { attachment: true },
+      orderBy: { occurredAt: 'desc' },
+    });
+    const past = rows.find((m) => dateKeyInTimezone(m.occurredAt, tz) === lastYear);
+    const notes = past
+      ? await prisma.memory.findMany({
+          where: { roomId, refId: 'note:' + past.id },
+          include: { attachment: true },
+        })
+      : [];
+    return {
+      today,
+      photos: rows.filter((m) => m.refId === 'day:' + today).map(mapMemory),
+      past: past ? mapMemory(past) : null,
+      notes: notes.map(mapMemory),
+    };
+  });
+  app.post('/api/album/photo', { preHandler: requireAuth }, async (req) => {
+    const { roomId, participantId } = req.auth!;
+    const input = parseOrThrow(
+      z.object({ attachmentId: z.uuid(), title: z.string().trim().min(1).max(80) }),
+      req.body,
+    );
+    const refId = 'day:' + dateKeyInTimezone(new Date(), await getRoomTimezone(prisma, roomId));
+    const photo = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Room" WHERE id = ${roomId} FOR UPDATE`;
+      const where = { roomId, createdById: participantId, refId };
+      const att = await tx.attachment.findFirst({
+        where: {
+          id: input.attachmentId,
+          roomId,
+          uploadedById: participantId,
+          purpose: 'memory',
+          mimeType: { startsWith: 'image/' },
+        },
+      });
+      if (!att || (await tx.memory.findFirst({ where })))
+        throw new AppError(409, 'PHOTO_UNAVAILABLE', 'Photo unavailable');
+      return tx.memory.create({ data: { ...where, ...input, kind: 'PHOTO' }, include: { attachment: true } });
+    });
+    hub.emitToRoom(roomId, 'memory:created', mapMemory(photo));
+    return { ok: true };
+  });
 
   /* ------------------------------ Heart Signals ------------------------------ */
 
@@ -1107,6 +1226,7 @@ export function registerFeatureRoutes(
   app.post('/api/memories', { preHandler: requireAuth }, async (req, reply) => {
     const auth = req.auth!;
     const input = parseOrThrow(memorySchema, req.body);
+    if (input.refId?.startsWith('day:')) throw new AppError(400,'INVALID_REF','Reserved reference');
     if (input.attachmentId) {
       const att = await prisma.attachment.findFirst({
         where: { id: input.attachmentId, roomId: auth.roomId },

@@ -601,7 +601,7 @@ export function registerAuthRoutes(
     const payload = {
       exportedAt: new Date().toISOString(),
       appName: config.publicConfig.appName,
-      room: { id: room?.id, status: room?.status, createdAt: room?.createdAt },
+      room: { id: room?.id, status: room?.status, createdAt: room?.createdAt, plans: room?.plans },
       settings: mapRoomSettings(settings),
       reunion: mapReunion(reunion),
       participants,

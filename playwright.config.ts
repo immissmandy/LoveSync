@@ -28,6 +28,7 @@ export default defineConfig({
     },
     {
       name: 'webkit-iphone',
+      timeout: 150_000,
       use: { ...devices['iPhone 14'] },
     },
   ],

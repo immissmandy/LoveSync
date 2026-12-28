@@ -5,7 +5,7 @@
     X-Content-Type-Options "nosniff"
     X-Frame-Options "DENY"
     Referrer-Policy "strict-origin-when-cross-origin"
-    Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=()"
+    Permissions-Policy "geolocation=(), camera=(), microphone=(self), payment=()"
     -Server
   }
 

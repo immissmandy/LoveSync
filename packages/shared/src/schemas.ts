@@ -294,7 +294,7 @@ export type ReunionInput = z.infer<typeof reunionSchema>;
 export const memorySchema = z.object({
   kind: memoryKindSchema,
   title: shortText(80),
-  note: z.string().trim().max(2000).optional(),
+  note: z.string().trim().max(4000).optional(),
   refId: z.string().max(64).optional(),
   attachmentId: z.string().uuid().optional(),
   occurredAt: z.iso.datetime().optional(),

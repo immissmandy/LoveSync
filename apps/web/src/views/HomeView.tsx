@@ -1,3 +1,4 @@
+import {SharedDay} from './SharedDay.js';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -6,8 +7,6 @@ import {
   HelpCircle,
   Copy,
   RefreshCw,
-  Sun,
-  Moon,
   Music2,
   ExternalLink,
 } from 'lucide-react';
@@ -37,6 +36,7 @@ import { Mascot } from '../art/Mascot.js';
 import { StarJar } from '../art/StarJar.js';
 import { ScratchCard } from '../components/ScratchCard.js';
 import { Sheet } from '../components/Ui.js';
+import { getSocket } from '../lib/socket.js';
 import { apiFetch } from '../lib/api.js';
 import type { Dictionary } from '../lib/i18n.js';
 import { useUiStore } from '../lib/store.js';
@@ -93,6 +93,13 @@ export function HomeView({
     queryFn: () => apiFetch<{ question: DailyQuestionStateDTO }>('/api/daily-question'),
   });
 
+  useEffect(() => {
+    const socket = getSocket();
+    const refresh = () => void qc.invalidateQueries({ queryKey: ['daily-question'] });
+    socket.on('question:updated', refresh);
+    return () => { socket.off('question:updated', refresh); };
+  }, [qc]);
+
   const latestMsgQuery = useQuery({
     queryKey: ['messages-preview'],
     queryFn: () => apiFetch<{ messages: MessageDTO[] }>('/api/messages?limit=3'),
@@ -116,15 +123,6 @@ export function HomeView({
   const partnerLocal = data.partner
     ? localTimeInTimezone(data.partner.timezone || data.room.settings.timezone, now)
     : null;
-
-  const periodLabel = (p: 'morning' | 'afternoon' | 'evening' | 'night') =>
-    p === 'morning'
-      ? dict.home.periodMorning
-      : p === 'afternoon'
-        ? dict.home.periodAfternoon
-        : p === 'evening'
-          ? dict.home.periodEvening
-          : dict.home.periodNight;
 
   const saveNowPlaying = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -257,7 +255,23 @@ export function HomeView({
         </div>
 
         {/* Both mascots side by side */}
-        <div className="mt-4 flex items-center justify-around gap-3 py-2">
+        <div className="room-scene" data-night={myLocal.isNight}>
+          <button type="button" className="room-window" onClick={onOpenReunionSettings}>
+            <span>{myLocal.isNight?'☾':'☀'}</span>
+            {countdown && !countdown.isPast ? (
+              <span className="min-w-0 break-words">
+                {data.room.reunion?.label || dict.home.reunionTitle}
+                <span className="block tabular-nums">
+                  {countdown.days} {dict.home.days} · {[countdown.hours, countdown.minutes, countdown.seconds]
+                    .map(value => String(value).padStart(2, '0')).join(':')}
+                </span>
+                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/60">
+                  <span className="block h-full bg-[var(--primary)]" style={{width: countdown.progress * 100 + '%'}} />
+                </span>
+              </span>
+            ) : countdown ? dict.home.reunionArrived : '+ ' + dict.home.reunionTitle}
+          </button>
+          <div className="flex items-start justify-around gap-1 py-2">
           <div className="flex flex-col items-center gap-1 text-center">
             <Mascot
               animal={data.me.mascot}
@@ -268,6 +282,7 @@ export function HomeView({
               label={data.me.displayName}
             />
             <span className="font-display text-sm font-extrabold">{data.me.displayName}</span>
+            <span className="text-sm font-bold">{myLocal?.formatted}</span>
             {myMood && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-bold border border-[var(--border)]">
                 <span className="h-2 w-2 rounded-full" style={{ background: MOOD_COLORS[myMood.mood] }} />
@@ -301,6 +316,7 @@ export function HomeView({
                 label={data.partner.displayName}
               />
               <span className="font-display text-sm font-extrabold">{data.partner.displayName}</span>
+            <span className="text-sm font-bold">{partnerLocal?.formatted}</span>
               {partnerMood && (
                 <button
                   type="button"
@@ -324,6 +340,29 @@ export function HomeView({
           )}
         </div>
 
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <input
+            type="text"
+            maxLength={80}
+            value={heartNote}
+            onChange={(e) => setHeartNote(e.target.value)}
+            placeholder={dict.home.heartNotePlaceholder}
+            className="ls-input flex-1"
+            aria-label={dict.home.heartNotePlaceholder}
+          />
+          <button
+            type="button"
+            data-testid="send-heart-btn"
+            disabled={sendingHeart}
+            onClick={sendHeart}
+            className="ls-btn-primary min-h-[52px] shrink-0 px-6 text-base"
+            style={{ boxShadow: 'var(--shadow-heart)' }}
+          >
+            <Heart className="h-5 w-5 fill-current" />
+            {dict.home.sendHeart}
+          </button>
+        </div>
         {/* If partner hasn't joined yet, show gentle invite reminder */}
         {!data.partner && data.room.status === 'OPEN' && (
           <div className="mt-3 rounded-2xl border border-dashed border-[var(--primary)] bg-[var(--bg)] p-3.5 text-center">
@@ -352,6 +391,8 @@ export function HomeView({
           </div>
         )}
       </section>
+
+      <SharedDay data={data} home question={q}/>
 
       {/* Milestone celebration card (quiet, zero guilt) */}
       {milestoneDays && (
@@ -393,70 +434,8 @@ export function HomeView({
         </section>
       )}
 
-      {/* Big tactile Heart Button */}
-      <section className="ls-card p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <input
-            type="text"
-            maxLength={80}
-            value={heartNote}
-            onChange={(e) => setHeartNote(e.target.value)}
-            placeholder={dict.home.heartNotePlaceholder}
-            className="ls-input flex-1"
-            aria-label={dict.home.heartNotePlaceholder}
-          />
-          <button
-            type="button"
-            data-testid="send-heart-btn"
-            disabled={sendingHeart}
-            onClick={sendHeart}
-            className="ls-btn-primary min-h-[52px] shrink-0 px-6 text-base"
-            style={{ boxShadow: 'var(--shadow-heart)' }}
-          >
-            <Heart className="h-5 w-5 fill-current" />
-            {dict.home.sendHeart}
-          </button>
-        </div>
-      </section>
-
-      {/* Local times (no GPS!) & Now Playing */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <section className="ls-card p-4">
-          <h2 className="mb-2.5 text-sm font-extrabold">{dict.home.localTimesTitle}</h2>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-2.5 text-center">
-              <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-muted)]">
-                {myLocal.isNight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-                {data.me.displayName}
-              </div>
-              <div className="mt-0.5 font-display text-xl font-extrabold tabular-nums">
-                {myLocal.formatted}
-              </div>
-              <div className="text-[10px] font-semibold text-[var(--text-muted)]">
-                {periodLabel(myLocal.period)}
-              </div>
-            </div>
-            {data.partner && partnerLocal ? (
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-2.5 text-center">
-                <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-muted)]">
-                  {partnerLocal.isNight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-                  {data.partner.displayName}
-                </div>
-                <div className="mt-0.5 font-display text-xl font-extrabold tabular-nums">
-                  {partnerLocal.formatted}
-                </div>
-                <div className="text-[10px] font-semibold text-[var(--text-muted)]">
-                  {periodLabel(partnerLocal.period)}
-                </div>
-              </div>
-            ) : (
-              <div className="grid place-items-center rounded-2xl border border-dashed border-[var(--border-strong)] p-2 text-[11px] text-[var(--text-muted)]">
-                —
-              </div>
-            )}
-          </div>
-        </section>
-
+      <details className="space-y-4"><summary className="cursor-pointer font-bold py-2">{language==='en'?'More from our room':'Mehr aus unserem Zimmer'}</summary>
+      <div>
         <section className="ls-card flex flex-col justify-between p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-sm font-extrabold">
@@ -512,59 +491,7 @@ export function HomeView({
         </section>
       </div>
 
-      {/* Reunion Countdown + Mood Lights grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <section className="ls-card p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-extrabold">{dict.home.reunionTitle}</h2>
-            <button
-              type="button"
-              onClick={onOpenReunionSettings}
-              className="text-xs font-bold text-[var(--primary)] hover:underline"
-            >
-              {data.room.reunion ? dict.common.edit : dict.home.reunionEmpty}
-            </button>
-          </div>
-          {countdown ? (
-            countdown.isPast ? (
-              <p className="mt-3 font-hand text-2xl text-[var(--primary)]">{dict.home.reunionArrived}</p>
-            ) : (
-              <>
-                <div className="mt-3 grid grid-cols-4 gap-1.5 text-center">
-                  {[
-                    { v: countdown.days, l: dict.home.days },
-                    { v: countdown.hours, l: dict.home.hours },
-                    { v: countdown.minutes, l: dict.home.minutes },
-                    { v: countdown.seconds, l: dict.home.seconds },
-                  ].map((item) => (
-                    <div key={item.l} className="rounded-2xl bg-[var(--bg)] py-2 border border-[var(--border)]">
-                      <div className="font-display text-xl font-extrabold tabular-nums">{item.v}</div>
-                      <div className="text-[10px] font-bold text-[var(--text-muted)]">{item.l}</div>
-                    </div>
-                  ))}
-                </div>
-                {data.room.reunion?.label && (
-                  <p className="mt-2 text-xs font-semibold text-[var(--text-muted)]">{data.room.reunion.label}</p>
-                )}
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--border)]">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{ width: `${Math.round(countdown.progress * 100)}%`, background: 'var(--primary)' }}
-                  />
-                </div>
-              </>
-            )
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenReunionSettings}
-              className="mt-3 w-full rounded-2xl border border-dashed border-[var(--border-strong)] py-5 text-sm font-bold text-[var(--text-muted)] hover:bg-[var(--bg)]"
-            >
-              + {dict.home.reunionEmpty}
-            </button>
-          )}
-        </section>
-
+      <div>
         <section className="ls-card p-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-extrabold">{dict.home.moodTitle}</h2>
@@ -731,6 +658,7 @@ export function HomeView({
       </section>
 
       {/* Quick Activity Shortcuts */}
+      </details>
       <section>
         <h2 className="mb-2.5 px-1 text-sm font-extrabold">{dict.home.quickActivities}</h2>
         <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
@@ -749,7 +677,7 @@ export function HomeView({
               className="ls-card flex min-h-[86px] flex-col items-center justify-center gap-1 p-2 text-center transition-transform hover:-translate-y-0.5 active:scale-95"
             >
               {item.art}
-              <span className="text-[11px] font-bold leading-tight">{item.label}</span>
+              <span className="text-sm font-bold leading-tight">{item.label}</span>
             </button>
           ))}
         </div>

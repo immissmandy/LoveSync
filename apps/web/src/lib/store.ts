@@ -15,6 +15,7 @@ export type TogetherSubRoute =
   | 'highfive'
   | 'puzzle'
   | 'question'
+  | 'plans'
   | 'dates'
   | 'capsules'
   | 'openwhen'

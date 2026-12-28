@@ -1,3 +1,4 @@
+import {SharedDay, AlbumText} from './SharedDay.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Heart, Plus, Trash2, Calendar, List, Download, ImagePlus } from 'lucide-react';
 import {
@@ -15,6 +16,7 @@ import { getSocket } from '../lib/socket.js';
 import { useUiStore } from '../lib/store.js';
 
 export function MemoriesView({
+  data,
   dict,
 }: {
   data: BootstrapDTO;
@@ -125,7 +127,7 @@ export function MemoriesView({
     if (note === 'milestone:origin' || note === 'Our little world began here.') {
       return dict.memories.originNote;
     }
-    return note;
+    return <AlbumText roomId={data.room.id} text={note}/>;
   };
 
   const linkedViewFor = (kindVal: MemoryKind) => {
@@ -187,6 +189,7 @@ export function MemoriesView({
           </button>
         </div>
       </header>
+      <SharedDay data={data}/>
 
       {/* View toggle + Filters */}
       <div className="flex flex-wrap items-center gap-2">
@@ -289,6 +292,19 @@ export function MemoriesView({
       ) : (
         <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
           {filtered.map((m, idx) => {
+            if(m.refId?.startsWith('day:')){
+              const pair=filtered.filter(other=>other.refId===m.refId);
+              if(pair.length===2){
+                if(pair[0]!==m)return null;
+                return <article className="ls-card grid grid-cols-2 gap-2 p-3 sm:col-span-2" key={m.id}>
+                  <time className="col-span-2 text-center font-bold">{m.refId.slice(4)}</time>
+                  {pair.map(item=><button key={item.id} onClick={()=>setSelected(item)} className="min-w-0 break-words">
+                    <img alt={item.title} src={item.attachment?.url} className="aspect-square w-full rounded-xl object-cover"/>
+                    {item.title}
+                  </button>)}
+                </article>
+              }
+            }
             const tapeColors = ['var(--primary-soft)', 'var(--lavender)', 'var(--mint)', 'var(--butter)'];
             const tapeColor = tapeColors[idx % tapeColors.length]!;
             const tiltClass = idx % 2 === 0 ? '-rotate-[0.6deg]' : 'rotate-[0.6deg]';
@@ -313,7 +329,7 @@ export function MemoriesView({
                     transform: `translateX(-50%) rotate(${idx % 2 === 0 ? -2.5 : 2.5}deg)`,
                   }}
                 />
-                {m.attachment && (
+                {m.attachment?.mimeType.startsWith("audio/") ? <audio controls src={m.attachment.url} className="w-full" onClick={e=>e.stopPropagation()}/> : m.attachment && (
                   <div className="mb-3 overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-1.5">
                     <img
                       src={m.attachment.url}
@@ -367,7 +383,7 @@ export function MemoriesView({
       <Sheet open={Boolean(selected)} onClose={() => setSelected(null)} title={selected?.title}>
         {selected && (
           <div className="space-y-4">
-            {selected.attachment && (
+            {selected.attachment?.mimeType.startsWith("audio/") ? <audio controls src={selected.attachment.url} className="w-full" onClick={e=>e.stopPropagation()}/> : selected.attachment && (
               <button
                 type="button"
                 className="block w-full overflow-hidden rounded-2xl"

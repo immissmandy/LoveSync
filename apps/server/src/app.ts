@@ -84,6 +84,7 @@ export async function buildApp(config: ServerConfig, providedPrisma?: PrismaClie
 
   await app.register(rateLimit, {
     max: 300,
+    keyGenerator: (req) => req.url.startsWith('/assets/') ? 'assets:' + req.ip : req.ip,
     timeWindow: '1 minute',
     allowList: (req) => req.url === '/api/health' || req.url === '/api/ready',
   });

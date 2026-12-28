@@ -1,6 +1,7 @@
+import { PlansView } from './views/PlansView.js';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   defaultPublicConfig,
   type BootstrapDTO,
@@ -271,6 +272,8 @@ export function App() {
         return <PuzzleView data={authData} dict={dict} onBack={back} />;
       case 'question':
         return <DailyQuestionView data={authData} dict={dict} onBack={back} />;
+      case 'plans':
+        return <PlansView data={authData} onBack={back} />;
       case 'dates':
         return <DateIdeasView data={authData} dict={dict} onBack={back} />;
       case 'capsules':
@@ -305,17 +308,14 @@ export function App() {
             </div>
           }
         >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${tab}-${tab === 'together' ? togetherView : ''}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-            >
-              {renderMain()}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={`${tab}-${tab === 'together' ? togetherView : ''}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+          >
+            {renderMain()}
+          </motion.div>
         </Suspense>
       </main>
 

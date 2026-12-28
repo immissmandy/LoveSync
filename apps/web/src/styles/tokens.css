@@ -413,3 +413,38 @@ input, textarea, select {
 .ls-folio-row + .ls-folio-row {
   border-top: 1px solid var(--border);
 }
+
+.room-scene {
+  margin: 1rem -0.5rem;
+  padding: 1rem .25rem .5rem;
+  border-radius: 24px;
+  background: linear-gradient(transparent 56%, #aa624529 56%),
+    repeating-linear-gradient(90deg, transparent 0 22px, #9958350a 22px 24px),
+    linear-gradient(#ffe1bb88, var(--surface));
+}
+.room-scene[data-night=true] {
+  background: linear-gradient(transparent 56%, #66559124 56%),
+    linear-gradient(#7766c866, var(--surface));
+}
+.room-window {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto .6rem;
+  max-width: 100%;
+  padding: .5rem .85rem;
+  border-radius: 28px 28px 6px 6px;
+  border: 4px solid var(--surface);
+  color: #423649;
+  background: linear-gradient(#aee1f5, #fff5cf);
+  box-shadow: 0 4px #a6765e66;
+  font-size: .875rem;
+  font-weight: 800;
+}
+.room-window > span:first-child { font-size: 1.5rem; }
+.room-scene[data-night=true] .room-window {
+  background: linear-gradient(#282b52, #565086);
+  color: #fff3cc;
+}
+.room-scene .flex-col { min-width: 0; overflow-wrap: anywhere; }

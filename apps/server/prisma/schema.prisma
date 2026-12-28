@@ -76,6 +76,7 @@ enum MoodType {
 }
 
 model Room {
+  plans Json @default("[]")
   id        String     @id @default(uuid())
   status    RoomStatus @default(OPEN)
   createdAt DateTime   @default(now())

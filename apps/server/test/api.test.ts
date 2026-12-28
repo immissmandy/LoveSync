@@ -214,6 +214,26 @@ describe('LoveSync server integration', () => {
     await stranger.req('GET', '/api/csrf');
     await stranger.req('POST', '/api/rooms', { displayName: 'Other', color: '#6E9EC9', mascot: 'penguin' });
 
+    const start = new Date(Date.now() + 3600000).toISOString();
+    const end = new Date(Date.now() + 7200000).toISOString();
+    await Promise.all([alice, winner].map(client => client.req('POST', '/api/plans', { kind: 'slot', start, end })));
+    expect((await alice.req<unknown[]>('GET', '/api/plans')).data).toHaveLength(2);
+    expect((await stranger.req('GET', '/api/plans')).data).toEqual([]);
+    await alice.req('POST', '/api/plans', { kind: 'wish', title: 'Beach walk' });
+    const plans = await winner.req<{id:string; kind:string}[]>('GET', '/api/plans');
+    const wish = plans.data.find(item => item.kind === 'wish')!;
+    const completed = await Promise.all([alice, winner].map(client =>
+      client.req('POST', '/api/plans', { kind: 'complete', id: wish.id })));
+    expect(completed.map(res => res.status).sort()).toEqual([200, 404]);
+    for (const client of [alice, winner]) {
+      const photo = await client.upload('/api/attachments?purpose=memory', TINY_PNG, 'day.png', 'image/png');
+      const attachmentId = (photo.data.attachment as {id:string}).id;
+      const body = { attachmentId, title: 'Today' };
+      expect((await client.req('POST', '/api/album/photo', body)).status).toBe(200);
+      expect((await client.req('POST', '/api/album/photo', body)).status).toBe(409);
+    }
+    expect((await alice.req<{photos:unknown[]}>('GET', '/api/album/today')).data.photos).toHaveLength(2);
+
     // 7. Chat send + UUID idempotency + isolation
     const msgId = crypto.randomUUID();
     const sent1 = await alice.req<{ message: { id: string; text: string }; duplicate: boolean }>(
