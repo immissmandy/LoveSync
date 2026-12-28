@@ -1,7 +1,7 @@
 {
   "name": "lovesync",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "LoveSync — Our little world. A private digital home for two people in a long-distance relationship.",
   "type": "module",
   "workspaces": [
@@ -9,19 +9,23 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev -w @lovesync/server & npm run dev -w @lovesync/web",
+    "dev": "npm run build -w @lovesync/shared && concurrently \"npm run dev -w @lovesync/server\" \"npm run dev -w @lovesync/web\"",
     "build": "npm run build -w @lovesync/shared && npm run build -w @lovesync/web && npm run build -w @lovesync/server",
     "typecheck": "npm run typecheck -w @lovesync/shared && npm run typecheck -w @lovesync/web && npm run typecheck -w @lovesync/server",
-    "lint": "npm run lint -w @lovesync/web && npm run lint -w @lovesync/server",
+    "lint": "npm run lint -w @lovesync/shared && npm run lint -w @lovesync/web && npm run lint -w @lovesync/server",
     "test": "npm run test -w @lovesync/shared && npm run test -w @lovesync/server && npm run test -w @lovesync/web",
+    "test:e2e": "playwright test",
+    "db:generate": "npm run db:generate -w @lovesync/server",
     "db:migrate": "npm run db:migrate -w @lovesync/server",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w @lovesync/server",
     "db:seed": "npm run db:seed -w @lovesync/server",
     "start": "npm run start -w @lovesync/server"
   },
   "engines": {
     "node": ">=22"
   },
-  "allowScripts": {
-    "esbuild@0.28.2": true
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "concurrently": "^9.2.1"
   }
 }

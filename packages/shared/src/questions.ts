@@ -49,7 +49,7 @@ export const DAILY_QUESTIONS: readonly DailyQuestionEntry[] = [
   { de: 'Wie stellst du dir ein gemeinsames Picknick vor?', en: 'How do you imagine a picnic for the two of us?' },
   { de: 'Welche Sprache klingt in deinen Ohren besonders schön?', en: 'Which language sounds especially lovely to your ears?' },
   { de: 'Wenn wir eine Woche lang ohne Termine hätten, was steht auf Platz eins?', en: 'If we had a week with zero plans, what comes first?' },
-  { de: 'Welches Verkehrsmittel romantisiert du heimlich ein bisschen?', en: 'Which mode of travel do you secretly romanticize a little?' },
+  { de: 'Welches Verkehrsmittel romantisierst du heimlich ein bisschen?', en: 'Which mode of travel do you secretly romanticize a little?' },
   { de: 'Wohin möchtest du irgendwann einmal eine Postkarte schicken?', en: 'Where would you love to send a postcard from someday?' },
   { de: 'Wie würde unser gemeinsamer Balkon oder Garten aussehen?', en: 'What would our shared balcony or garden look like?' },
   { de: 'Welches Land reizt dich wegen seines Essens am meisten?', en: 'Which country tempts you most because of its food?' },
@@ -68,7 +68,7 @@ export const DAILY_QUESTIONS: readonly DailyQuestionEntry[] = [
   { de: 'Welcher Ort aus deiner Kindheit würde mir gefallen?', en: 'Which place from your childhood would I like?' },
   { de: 'Was gehört für dich unbedingt in einen perfekten Sommerabend?', en: 'What belongs in a perfect summer evening for you?' },
   { de: 'Welche Winteraktivität macht dir am meisten Freude?', en: 'Which winter activity brings you the most joy?' },
-  { de: 'Wenn wir ein Tier adoptieren würden, welches Passt zu uns?', en: 'If we adopted a pet, what kind would suit us?' },
+  { de: 'Wenn wir ein Tier adoptieren würden, welches passt zu uns?', en: 'If we adopted a pet, what kind would suit us?' },
   { de: 'Was ist ein Ort, zu dem wir später noch einmal zurückkehren sollten?', en: 'What is a place we should return to someday?' },
 
   // 61 - 90: Cute quirks & playful sparks

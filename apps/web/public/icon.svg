@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="116" fill="#FFF9F6"/>
+  <circle cx="256" cy="256" r="190" fill="#F7DCE5" opacity="0.6"/>
+  <!-- Little floating stars -->
+  <path d="M126 142 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6z" fill="#E5DDF5"/>
+  <path d="M388 128 l5 11 11 5 -11 5 -5 11 -5 -11 -11 -5 11 -5z" fill="#D9EEE4"/>
+  <!-- Left cat -->
+  <g transform="translate(108 186)">
+    <path d="M24 68 L36 22 L66 56" fill="#FFFFFF" stroke="#382D35" stroke-width="11" stroke-linejoin="round"/>
+    <path d="M118 68 L106 22 L76 56" fill="#FFFFFF" stroke="#382D35" stroke-width="11" stroke-linejoin="round"/>
+    <ellipse cx="71" cy="112" rx="64" ry="58" fill="#FFFFFF" stroke="#382D35" stroke-width="11"/>
+    <circle cx="52" cy="108" r="8" fill="#382D35"/>
+    <circle cx="90" cy="108" r="8" fill="#382D35"/>
+    <ellipse cx="38" cy="126" rx="11" ry="7" fill="#F2A5BE" opacity="0.7"/>
+    <ellipse cx="104" cy="126" rx="11" ry="7" fill="#F2A5BE" opacity="0.7"/>
+    <path d="M63 122 q8 8 16 0" stroke="#382D35" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <!-- Right cat -->
+  <g transform="translate(262 186)">
+    <path d="M24 68 L36 22 L66 56" fill="#F7DCE5" stroke="#382D35" stroke-width="11" stroke-linejoin="round"/>
+    <path d="M118 68 L106 22 L76 56" fill="#F7DCE5" stroke="#382D35" stroke-width="11" stroke-linejoin="round"/>
+    <ellipse cx="71" cy="112" rx="64" ry="58" fill="#F7DCE5" stroke="#382D35" stroke-width="11"/>
+    <circle cx="52" cy="108" r="8" fill="#382D35"/>
+    <circle cx="90" cy="108" r="8" fill="#382D35"/>
+    <ellipse cx="38" cy="126" rx="11" ry="7" fill="#C65D7B" opacity="0.45"/>
+    <ellipse cx="104" cy="126" rx="11" ry="7" fill="#C65D7B" opacity="0.45"/>
+    <path d="M63 122 q8 8 16 0" stroke="#382D35" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <!-- Hand-drawn heart floating above them -->
+  <path d="M256 178 C256 178 198 140 198 98 C198 72 220 56 240 68 C248 73 253 81 256 88 C259 81 264 73 272 68 C292 56 314 72 314 98 C314 140 256 178 256 178 Z" fill="#C65D7B" stroke="#382D35" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M226 84 c-6 4 -9 10 -8 18" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.75"/>
+</svg>

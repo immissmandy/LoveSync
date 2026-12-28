@@ -1,0 +1,415 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   LoveSync Design System — Crafted Light & Dark Modes
+   Light: warm handmade stationery paper. Dark: cozy bedroom at night.
+   Zero glassmorphism slop, zero harsh neon, careful WCAG AA contrast.
+   ============================================================================ */
+
+:root,
+[data-theme="light"] {
+  --bg: #FFF9F6;
+  --bg-subtle: #FBF1EE;
+  --surface: #FFFFFF;
+  --surface-elevated: #FFFDFB;
+  --primary: #C65D7B;
+  --primary-strong: #AD4664; /* AA contrast with white text on small buttons */
+  --primary-soft: #F7DCE5;
+  --lavender: #E5DDF5;
+  --lavender-ink: #4F3E72;
+  --mint: #D9EEE4;
+  --mint-ink: #295947;
+  --butter: #FAF0D7;
+  --butter-ink: #6B501B;
+  --text: #382D35;
+  --text-muted: #6C5E67; /* Slightly deepened from #796B74 for crisp AA contrast */
+  --text-inverse: #FFF9F6;
+  --border: #EDE3E7;
+  --border-strong: #DCCCD3;
+  --danger: #B84256;
+  --danger-soft: #FCE8EC;
+  --shadow-soft: 0 8px 26px rgba(56, 45, 53, 0.055), 0 1px 3px rgba(56, 45, 53, 0.04);
+  --shadow-card: 0 14px 36px rgba(56, 45, 53, 0.07), 0 2px 6px rgba(56, 45, 53, 0.035);
+  --shadow-heart: 0 16px 38px rgba(198, 93, 123, 0.28);
+  --ink: #382D35;
+  --cheek: #F2A5BE;
+  --sky-top: #FBF1F5;
+  --sky-bottom: #FFF9F6;
+  --star-glow: #F4C97A;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #15131B;
+  --bg-subtle: #1B1822;
+  --surface: #211E29;
+  --surface-elevated: #2C2735;
+  --primary: #F2A5BE;
+  --primary-strong: #F2A5BE; /* paired with dark ink #231820 for high contrast */
+  --primary-soft: #3D2835;
+  --lavender: #B9A5DF;
+  --lavender-ink: #1E1729;
+  --mint: #9CCBB7;
+  --mint-ink: #14261F;
+  --butter: #433722;
+  --butter-ink: #F5DEB0;
+  --text: #F6EDF4;
+  --text-muted: #B7AAB9;
+  --text-inverse: #20161D;
+  --border: #3B3444;
+  --border-strong: #4F455B;
+  --danger: #F08A9B;
+  --danger-soft: #3D2229;
+  --shadow-soft: 0 10px 28px rgba(6, 4, 12, 0.35), 0 1px 2px rgba(6, 4, 12, 0.25);
+  --shadow-card: 0 18px 44px rgba(6, 4, 12, 0.45), 0 2px 8px rgba(6, 4, 12, 0.3);
+  --shadow-heart: 0 16px 42px rgba(242, 165, 190, 0.25);
+  --ink: #EDE1EB;
+  --cheek: #E58BA7;
+  --sky-top: #1E1929;
+  --sky-bottom: #15131B;
+  --star-glow: #F4CE86;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-display: "Nunito", ui-rounded, system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-hand: "Caveat", cursive;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-elevated: var(--surface-elevated);
+  --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-lavender: var(--lavender);
+  --color-mint: var(--mint);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+  --color-line: var(--border);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Soft paper ambient backdrop — subtle, never flashy */
+body {
+  background-image: radial-gradient(circle at 12% 8%, var(--primary-soft) 0%, transparent 32%),
+    radial-gradient(circle at 88% 4%, color-mix(in srgb, var(--lavender) 45%, transparent) 0%, transparent 30%);
+  background-attachment: fixed;
+}
+
+[data-theme="dark"] body {
+  background-image: radial-gradient(circle at 15% 6%, rgba(185, 165, 223, 0.11) 0%, transparent 36%),
+    radial-gradient(circle at 85% 2%, rgba(242, 165, 190, 0.08) 0%, transparent 30%);
+}
+
+h1, h2, h3, h4 {
+  font-family: "Nunito", ui-rounded, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+  margin: 0;
+}
+
+.font-hand {
+  font-family: "Caveat", cursive;
+  letter-spacing: 0.01em;
+}
+
+/* Prevent iOS Safari zoom on input focus */
+input, textarea, select {
+  font-size: 16px;
+  font-family: inherit;
+}
+
+/* Accessible visible focus rings */
+:focus-visible {
+  outline: 2.5px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* Safe-area utility padding */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+/* Soft paper card */
+.ls-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  box-shadow: var(--shadow-soft);
+}
+
+.ls-card-elevated {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Tactile buttons */
+.ls-btn-primary {
+  background: var(--primary-strong);
+  color: var(--text-inverse);
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 700;
+  border-radius: 999px;
+  min-height: 46px;
+  padding: 0.65rem 1.35rem;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  transition: transform 140ms ease, filter 140ms ease, opacity 140ms ease;
+}
+
+.ls-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.ls-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ls-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ls-btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 700;
+  border-radius: 999px;
+  min-height: 46px;
+  padding: 0.6rem 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.ls-btn-secondary:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+
+.ls-btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ls-btn-soft {
+  background: var(--primary-soft);
+  color: var(--text);
+  border: 0;
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 700;
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 0.55rem 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.ls-btn-soft:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ls-input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 0.72rem 1rem;
+  min-height: 46px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ls-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+.ls-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.ls-chip[data-active="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+/* Gentle CSS keyframe animations */
+@keyframes ls-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes ls-twinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes ls-pulse-soft {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes ls-ripple {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0.75; }
+  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+
+.animate-float {
+  animation: ls-float 4.6s ease-in-out infinite;
+}
+
+.animate-twinkle {
+  animation: ls-twinkle 3.2s ease-in-out infinite;
+}
+
+.animate-pulse-soft {
+  animation: ls-pulse-soft 2.6s ease-in-out infinite;
+}
+
+/* Respect user preference & OS reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Custom subtle scrollbars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Decoration subtle header tints */
+.decor-sakura {
+  background-image: radial-gradient(circle at 80% 10%, color-mix(in srgb, var(--primary-soft) 90%, transparent), transparent 55%);
+}
+.decor-meadow {
+  background-image: radial-gradient(circle at 20% 90%, color-mix(in srgb, var(--mint) 65%, transparent), transparent 55%);
+}
+.decor-starlight {
+  background-image: radial-gradient(circle at 80% 15%, color-mix(in srgb, var(--lavender) 55%, transparent), transparent 58%);
+}
+.decor-paper {
+  background-image: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--butter) 50%, transparent), transparent 60%);
+}
+
+/* Handmade stationery paper textures (subtle, theme-aware, zero external assets) */
+.paper-dots {
+  background-color: var(--surface);
+  background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 78%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.paper-grid {
+  background-color: color-mix(in srgb, var(--butter) 42%, var(--surface));
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 82%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 82%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.paper-lines {
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 23px,
+    color-mix(in srgb, var(--border) 72%, transparent) 24px
+  );
+}
+
+/* Delicate pastel washi-tape accent for scrapbook prints */
+.washi-strip {
+  height: 16px;
+  width: 72px;
+  border-radius: 3px;
+  opacity: 0.78;
+  box-shadow: 0 1px 2px rgba(56, 45, 53, 0.08);
+}
+
+/* Subtle stitched journal rule */
+.stitched-divider {
+  border: 0;
+  border-top: 1.5px dashed var(--border-strong);
+  margin: 0;
+}
+
+/* Flat stationery folio group (replaces repetitive card-inside-card stacks) */
+.ls-folio {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+}
+
+.ls-folio-row {
+  padding: 0.95rem 1.15rem;
+}
+
+.ls-folio-row + .ls-folio-row {
+  border-top: 1px solid var(--border);
+}
