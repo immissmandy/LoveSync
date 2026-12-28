@@ -239,3 +239,57 @@ export function HeartBurstOverlay({ triggerKey }: { triggerKey: number }) {
     </div>
   );
 }
+
+export function Lightbox({
+  src,
+  alt = '',
+  onClose,
+}: {
+  src: string | null;
+  alt?: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!src) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [src, onClose]);
+
+  return (
+    <AnimatePresence>
+      {src && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label={alt || 'Image'}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-4"
+          onClick={onClose}
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white pt-safe"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <motion.img
+            src={src}
+            alt={alt}
+            initial={{ scale: 0.92, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.94, opacity: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88dvh] max-w-full rounded-2xl object-contain shadow-2xl"
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

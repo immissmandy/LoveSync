@@ -66,11 +66,13 @@ export async function apiFetch<T>(
 
 export async function uploadPrivateImage(
   blob: Blob,
-  purpose: 'chat' | 'memory' | 'capsule' | 'puzzle' | 'drawing',
+  purpose: 'chat' | 'voice' | 'memory' | 'capsule' | 'puzzle' | 'drawing',
   filename = 'image.png',
+  durationSec?: number,
 ) {
   const form = new FormData();
   form.append('file', blob, filename);
+  const durQuery = durationSec && Number.isFinite(durationSec) ? `&durationSec=${encodeURIComponent(String(durationSec))}` : '';
   return apiFetch<{
     attachment: {
       id: string;
@@ -78,10 +80,11 @@ export async function uploadPrivateImage(
       sizeBytes: number;
       width: number | null;
       height: number | null;
+      durationSec: number | null;
       url: string;
       createdAt: string;
     };
-  }>(`/api/attachments?purpose=${encodeURIComponent(purpose)}`, {
+  }>(`/api/attachments?purpose=${encodeURIComponent(purpose)}${durQuery}`, {
     method: 'POST',
     body: form,
     isFormData: true,

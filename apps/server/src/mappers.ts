@@ -11,6 +11,7 @@ import type {
   Message,
   MessageReaction,
   Mood,
+  OpenWhenLetter,
   Participant,
   ParticipantSettings,
   ReunionCountdown,
@@ -38,6 +39,8 @@ import type {
   MessageDTO,
   MoodDTO,
   MoodType,
+  OpenWhenCategory,
+  OpenWhenLetterDTO,
   ParticipantDTO,
   PuzzlePresetId,
   PuzzleSessionDTO,
@@ -106,8 +109,23 @@ export function mapAttachment(a: Attachment | null | undefined): AttachmentDTO |
     sizeBytes: a.sizeBytes,
     width: a.width,
     height: a.height,
+    durationSec: a.durationSec ?? null,
     url: `/api/attachments/${a.id}`,
     createdAt: a.createdAt.toISOString(),
+  };
+}
+
+export function mapOpenWhen(l: OpenWhenLetter): OpenWhenLetterDTO {
+  const isOpen = Boolean(l.openedAt);
+  return {
+    id: l.id,
+    createdById: l.createdById,
+    category: (l.category ?? 'custom') as OpenWhenCategory,
+    prompt: l.prompt,
+    isOpen,
+    openedAt: l.openedAt ? l.openedAt.toISOString() : null,
+    message: isOpen ? l.message : null,
+    createdAt: l.createdAt.toISOString(),
   };
 }
 
@@ -128,6 +146,7 @@ export function mapParticipant(
       ? p.settings.theme
       : 'system') as ThemeChoice,
     reducedMotion: p.settings?.reducedMotion ?? false,
+    timezone: p.timezone ?? 'Europe/Berlin',
     isOnline: onlineIds.has(p.id),
     lastSeenAt: p.lastSeenAt ? p.lastSeenAt.toISOString() : null,
     leftAt: p.leftAt ? p.leftAt.toISOString() : null,
@@ -140,6 +159,11 @@ export function mapRoomSettings(s: RoomSettings | null | undefined): RoomSetting
     relationshipStart: s?.relationshipStart ? s.relationshipStart.toISOString() : null,
     timezone: s?.timezone ?? 'Europe/Berlin',
     decoration: (s?.decoration ?? 'starlight') as RoomDecoration,
+    nowPlayingTitle: s?.nowPlayingTitle ?? null,
+    nowPlayingArtist: s?.nowPlayingArtist ?? null,
+    nowPlayingUrl: s?.nowPlayingUrl ?? null,
+    e2eeEnabled: s?.e2eeEnabled ?? false,
+    e2eeSalt: s?.e2eeSalt ?? null,
   };
 }
 

@@ -94,6 +94,7 @@ model Room {
   dailyAnswers   DailyAnswer[]
   dateIdeas      DateIdea[]
   timeCapsules   TimeCapsule[]
+  openWhen       OpenWhenLetter[]
   memories       Memory[]
   stars          MemoryStar[]
   eveningRituals EveningRitual[]
@@ -108,6 +109,11 @@ model RoomSettings {
   relationshipStart DateTime?
   timezone          String    @default("Europe/Berlin")
   decoration        String    @default("starlight")
+  nowPlayingTitle   String?
+  nowPlayingArtist  String?
+  nowPlayingUrl     String?
+  e2eeEnabled       Boolean   @default(false)
+  e2eeSalt          String?
   updatedAt         DateTime  @updatedAt
 
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -122,6 +128,7 @@ model Participant {
   mascot      String          @default("cat")
   accessory   String          @default("none")
   avatarFrame String          @default("soft")
+  timezone    String          @default("Europe/Berlin")
   lastSeenAt  DateTime?
   leftAt      DateTime?
   createdAt   DateTime        @default(now())
@@ -140,6 +147,7 @@ model Participant {
   dateIdeasCreated     DateIdea[]
   dateVotes            DateVote[]
   timeCapsulesCreated  TimeCapsule[]
+  openWhenCreated      OpenWhenLetter[]
   eveningContributions EveningContribution[]
   memoriesCreated      Memory[]
   attachmentsUploaded  Attachment[]
@@ -213,7 +221,8 @@ model Attachment {
   sizeBytes    Int
   width        Int?
   height       Int?
-  purpose      String   @default("general") // chat | memory | capsule | puzzle | drawing
+  durationSec  Float?
+  purpose      String   @default("general") // chat | voice | memory | capsule | puzzle | drawing
   createdAt    DateTime @default(now())
 
   room          Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -444,6 +453,22 @@ model TimeCapsule {
   drawing    Drawing?    @relation(fields: [drawingId], references: [id], onDelete: SetNull)
 
   @@index([roomId, openAt])
+}
+
+model OpenWhenLetter {
+  id          String    @id @default(uuid())
+  roomId      String
+  createdById String
+  category    String    @default("custom")
+  prompt      String
+  message     String
+  openedAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  room      Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  createdBy Participant @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
 }
 
 model Memory {

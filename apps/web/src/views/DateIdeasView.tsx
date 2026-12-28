@@ -110,10 +110,10 @@ export function DateIdeasView({
               key={c}
               type="button"
               onClick={() => setCategory(c)}
-              className="ls-chip capitalize"
+              className="ls-chip"
               data-active={category === c}
             >
-              {c}
+              {dict.dateCategories[c]}
             </button>
           ))}
         </div>

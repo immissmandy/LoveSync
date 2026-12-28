@@ -8,6 +8,8 @@ import {
   calculateRelationshipDuration,
   dateKeyInTimezone,
   dayOfYearFromDateKey,
+  localTimeInTimezone,
+  activeMilestoneDays,
   areTouchesMatched,
   computeHoldProgress,
   isTouchStale,
@@ -132,6 +134,18 @@ describe('time calculations', () => {
     expect(dur.months).toBe(2);
     expect(dur.days).toBe(8);
     expect(dur.totalDays).toBe(434);
+  });
+
+  it('computes local time info and milestones without GPS', () => {
+    const morning = localTimeInTimezone('UTC', new Date('2026-06-01T08:15:00Z'));
+    expect(morning.period).toBe('morning');
+    expect(morning.isNight).toBe(false);
+    const night = localTimeInTimezone('UTC', new Date('2026-06-01T23:30:00Z'));
+    expect(night.period).toBe('night');
+    expect(night.isNight).toBe(true);
+    expect(activeMilestoneDays(100)).toBe(100);
+    expect(activeMilestoneDays(365)).toBe(365);
+    expect(activeMilestoneDays(14)).toBeNull();
   });
 });
 

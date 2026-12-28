@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lovesync
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: lovesync_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U lovesync -d lovesync_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DATABASE_URL: postgresql://lovesync:ci-password@127.0.0.1:5432/lovesync_ci?schema=public
+      TEST_DATABASE_URL: postgresql://lovesync:ci-password@127.0.0.1:5432/lovesync_ci?schema=public
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build & Typecheck & Lint
+        run: |
+          npm run build -w @lovesync/shared
+          npm run db:generate -w @lovesync/server
+          npm run typecheck
+          npm run lint
+          npm run build
+
+      - name: Apply Prisma migrations & seed
+        working-directory: apps/server
+        run: |
+          npx prisma migrate deploy
+          node prisma/seed.mjs
+
+      - name: Unit & Integration Tests
+        run: npm run test
+
+      - name: Install Playwright browsers (Chromium + WebKit)
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Run Playwright E2E (Chromium Mobile + WebKit iPhone)
+        run: |
+          NODE_ENV=production PORT=3003 HOST=127.0.0.1 COOKIE_SECURE=false TRUST_PROXY=false \
+            PUBLIC_ORIGIN=http://127.0.0.1:3003 UPLOAD_DIR=/tmp/lovesync-ci-uploads \
+            STATIC_DIR="$PWD/apps/web/dist" \
+            node apps/server/dist/index.js > /tmp/ci-server.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3003/api/ready && break; sleep 0.5; done
+          E2E_BASE_URL=http://127.0.0.1:3003 ./node_modules/.bin/playwright test --project=chromium-mobile
+          E2E_BASE_URL=http://127.0.0.1:3003 ./node_modules/.bin/playwright test --project=webkit-iphone
+
+      - name: Validate docker-compose.yml
+        run: POSTGRES_PASSWORD=ci-dummy docker compose config -q

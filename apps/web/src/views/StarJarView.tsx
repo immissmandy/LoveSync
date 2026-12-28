@@ -49,7 +49,9 @@ export function StarJarView({
 
       {stars.length > 0 && (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {stars.map((s) => (
+          {stars.map((s) => {
+            const label = s.title === 'dailyQuestion:star' ? dict.stars.sources.dailyQuestion : s.title;
+            return (
             <button
               key={s.id}
               type="button"
@@ -63,20 +65,21 @@ export function StarJarView({
                 ★
               </span>
               <div className="min-w-0">
-                <div className="truncate font-display text-sm font-extrabold">{s.title}</div>
+                <div className="truncate font-display text-sm font-extrabold">{label}</div>
                 <div className="text-xs text-[var(--text-muted)]">
                   {dict.stars.sources[s.source]} · {new Date(s.earnedAt).toLocaleDateString()}
                 </div>
               </div>
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
 
       <Sheet
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
-        title={selected?.title}
+        title={selected?.title === 'dailyQuestion:star' ? dict.stars.sources.dailyQuestion : selected?.title}
       >
         {selected && (
           <div className="space-y-3 text-sm">

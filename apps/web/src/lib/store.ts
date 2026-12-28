@@ -17,6 +17,7 @@ export type TogetherSubRoute =
   | 'question'
   | 'dates'
   | 'capsules'
+  | 'openwhen'
   | 'ritual'
   | 'stars';
 
@@ -36,6 +37,8 @@ interface UiState {
   online: boolean;
   toasts: ToastItem[];
   heartBurstAt: number;
+  e2eeUnlockedAt: number;
+  notifyE2eeChanged: () => void;
   setTab: (tab: TabRoute, sub?: TogetherSubRoute) => void;
   setTogetherView: (view: TogetherSubRoute) => void;
   setTheme: (theme: ThemeChoice) => void;
@@ -110,6 +113,8 @@ export const useUiStore = create<UiState>((set) => ({
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
   toasts: [],
   heartBurstAt: 0,
+  e2eeUnlockedAt: 0,
+  notifyE2eeChanged: () => set({ e2eeUnlockedAt: Date.now() }),
   setTab: (tab, sub) =>
     set((s) => ({
       tab,

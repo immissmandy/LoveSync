@@ -240,6 +240,33 @@ export function Mascot({
         </g>
       )}
 
+      {accessory === 'moonhat' && (
+        <g>
+          <path d="M34 44 C40 16 74 12 88 26 C78 24 72 32 82 44 Z" fill="#2B2240" stroke="var(--ink)" strokeWidth="3.2" strokeLinejoin="round" />
+          <rect x="29" y="39" width="58" height="9" rx="4.5" fill="var(--lavender)" stroke="var(--ink)" strokeWidth="2.8" />
+          <circle cx="88" cy="27" r="5" fill="#F4CE86" stroke="var(--ink)" strokeWidth="2.4" />
+        </g>
+      )}
+
+      {accessory === 'sakura' && (
+        <g transform="translate(36 42)">
+          <circle cx="0" cy="-5" r="4.5" fill="#F7DCE5" stroke="var(--ink)" strokeWidth="1.9" />
+          <circle cx="5" cy="-1" r="4.5" fill="#F2A5BE" stroke="var(--ink)" strokeWidth="1.9" />
+          <circle cx="3" cy="5" r="4.5" fill="#F7DCE5" stroke="var(--ink)" strokeWidth="1.9" />
+          <circle cx="-3" cy="5" r="4.5" fill="#F2A5BE" stroke="var(--ink)" strokeWidth="1.9" />
+          <circle cx="-5" cy="-1" r="4.5" fill="#F7DCE5" stroke="var(--ink)" strokeWidth="1.9" />
+          <circle cx="0" cy="0" r="2.8" fill="#F4CE86" />
+        </g>
+      )}
+
+      {accessory === 'headphones' && (
+        <g>
+          <path d="M24 62 C24 28 96 28 96 62" stroke="var(--ink)" strokeWidth="5" strokeLinecap="round" fill="none" />
+          <rect x="16" y="56" width="12" height="22" rx="6" fill={color} stroke="var(--ink)" strokeWidth="3" />
+          <rect x="92" y="56" width="12" height="22" rx="6" fill={color} stroke="var(--ink)" strokeWidth="3" />
+        </g>
+      )}
+
       {/* Tiny peaceful zzz when sleepy */}
       {isSleepy && (
         <g fill="var(--lavender)" stroke="var(--ink)" strokeWidth="1.2" fontFamily="Nunito, sans-serif" fontWeight="800" fontSize="13">

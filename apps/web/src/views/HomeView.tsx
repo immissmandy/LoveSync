@@ -6,6 +6,10 @@ import {
   HelpCircle,
   Copy,
   RefreshCw,
+  Sun,
+  Moon,
+  Music2,
+  ExternalLink,
 } from 'lucide-react';
 import {
   DateIdeasSpotArt,
@@ -17,8 +21,10 @@ import {
 } from '../art/ActivityArt.js';
 import {
   MOOD_OPTIONS,
+  activeMilestoneDays,
   calculateCountdown,
   calculateRelationshipDuration,
+  localTimeInTimezone,
   type BootstrapDTO,
   type DailyQuestionStateDTO,
   type DailySurpriseDTO,
@@ -67,6 +73,10 @@ export function HomeView({
   const [newInviteCode, setNewInviteCode] = useState<string | null>(null);
   const [surpriseOpen, setSurpriseOpen] = useState(false);
   const [customSurprise, setCustomSurprise] = useState('');
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
+  const [npTitle, setNpTitle] = useState(data.room.settings.nowPlayingTitle ?? '');
+  const [npArtist, setNpArtist] = useState(data.room.settings.nowPlayingArtist ?? '');
+  const [npUrl, setNpUrl] = useState(data.room.settings.nowPlayingUrl ?? '');
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
@@ -101,6 +111,39 @@ export function HomeView({
   const duration = data.room.settings.relationshipStart
     ? calculateRelationshipDuration(data.room.settings.relationshipStart, now)
     : null;
+  const milestoneDays = duration ? activeMilestoneDays(duration.totalDays) : null;
+  const myLocal = localTimeInTimezone(data.me.timezone || data.room.settings.timezone, now);
+  const partnerLocal = data.partner
+    ? localTimeInTimezone(data.partner.timezone || data.room.settings.timezone, now)
+    : null;
+
+  const periodLabel = (p: 'morning' | 'afternoon' | 'evening' | 'night') =>
+    p === 'morning'
+      ? dict.home.periodMorning
+      : p === 'afternoon'
+        ? dict.home.periodAfternoon
+        : p === 'evening'
+          ? dict.home.periodEvening
+          : dict.home.periodNight;
+
+  const saveNowPlaying = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiFetch('/api/room', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          nowPlayingTitle: npTitle.trim() || null,
+          nowPlayingArtist: npArtist.trim() || null,
+          nowPlayingUrl: npUrl.trim() || null,
+        }),
+      });
+      setNowPlayingOpen(false);
+      pushToast(dict.common.save, 'success');
+      qc.invalidateQueries({ queryKey: ['bootstrap'] });
+    } catch {
+      pushToast(dict.common.unknownError, 'error');
+    }
+  };
 
   const countdown = data.room.reunion
     ? calculateCountdown(data.room.reunion.targetDate, now, data.room.reunion.startedAt)
@@ -253,7 +296,7 @@ export function HomeView({
                 animal={data.partner.mascot}
                 color={data.partner.color}
                 accessory={data.partner.accessory}
-                pose={data.partner.isOnline ? 'happy' : 'sleepy'}
+                pose={data.partner.isOnline ? 'happy' : (partnerLocal?.isNight ? 'sleepy' : 'idle')}
                 size={84}
                 label={data.partner.displayName}
               />
@@ -310,6 +353,24 @@ export function HomeView({
         )}
       </section>
 
+      {/* Milestone celebration card (quiet, zero guilt) */}
+      {milestoneDays && (
+        <section
+          className="ls-card flex items-center justify-between gap-3 p-4"
+          style={{ background: 'linear-gradient(120deg, var(--primary-soft), var(--butter))' }}
+        >
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)]">
+              {dict.home.milestoneTitle}
+            </div>
+            <div className="font-display text-lg font-extrabold" style={{ color: '#382D35' }}>
+              {milestoneDays} {dict.home.milestoneDays} ✦
+            </div>
+          </div>
+          <Sparkles className="h-6 w-6 text-[var(--primary)]" />
+        </section>
+      )}
+
       {/* Pending offline heart greetings */}
       {data.pendingHearts.length > 0 && (
         <section className="ls-card flex items-center justify-between gap-3 border-[var(--primary)]/40 bg-[var(--primary-soft)] p-4">
@@ -357,6 +418,99 @@ export function HomeView({
           </button>
         </div>
       </section>
+
+      {/* Local times (no GPS!) & Now Playing */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section className="ls-card p-4">
+          <h2 className="mb-2.5 text-sm font-extrabold">{dict.home.localTimesTitle}</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-2.5 text-center">
+              <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-muted)]">
+                {myLocal.isNight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+                {data.me.displayName}
+              </div>
+              <div className="mt-0.5 font-display text-xl font-extrabold tabular-nums">
+                {myLocal.formatted}
+              </div>
+              <div className="text-[10px] font-semibold text-[var(--text-muted)]">
+                {periodLabel(myLocal.period)}
+              </div>
+            </div>
+            {data.partner && partnerLocal ? (
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-2.5 text-center">
+                <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[var(--text-muted)]">
+                  {partnerLocal.isNight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+                  {data.partner.displayName}
+                </div>
+                <div className="mt-0.5 font-display text-xl font-extrabold tabular-nums">
+                  {partnerLocal.formatted}
+                </div>
+                <div className="text-[10px] font-semibold text-[var(--text-muted)]">
+                  {periodLabel(partnerLocal.period)}
+                </div>
+              </div>
+            ) : (
+              <div className="grid place-items-center rounded-2xl border border-dashed border-[var(--border-strong)] p-2 text-[11px] text-[var(--text-muted)]">
+                —
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="ls-card flex flex-col justify-between p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-sm font-extrabold">
+              <Music2 className="h-4 w-4 text-[var(--primary)]" />
+              {dict.home.nowPlayingTitle}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setNpTitle(data.room.settings.nowPlayingTitle ?? '');
+                setNpArtist(data.room.settings.nowPlayingArtist ?? '');
+                setNpUrl(data.room.settings.nowPlayingUrl ?? '');
+                setNowPlayingOpen(true);
+              }}
+              className="text-xs font-bold text-[var(--primary)] hover:underline"
+            >
+              {dict.common.edit}
+            </button>
+          </div>
+          {data.room.settings.nowPlayingTitle ? (
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3">
+              <div className="min-w-0">
+                <div className="truncate font-display text-sm font-extrabold">
+                  {data.room.settings.nowPlayingTitle}
+                </div>
+                {data.room.settings.nowPlayingArtist && (
+                  <div className="truncate text-xs text-[var(--text-muted)]">
+                    {data.room.settings.nowPlayingArtist}
+                  </div>
+                )}
+              </div>
+              {data.room.settings.nowPlayingUrl && (
+                <a
+                  href={data.room.settings.nowPlayingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open link"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setNowPlayingOpen(true)}
+              className="mt-2.5 w-full rounded-2xl border border-dashed border-[var(--border-strong)] py-4 text-xs font-bold text-[var(--text-muted)] hover:bg-[var(--bg)]"
+            >
+              + {dict.home.nowPlayingEmpty}
+            </button>
+          )}
+        </section>
+      </div>
 
       {/* Reunion Countdown + Mood Lights grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -645,6 +799,39 @@ export function HomeView({
             onChange={(e) => setCustomSurprise(e.target.value)}
             placeholder={dict.home.leaveSurprisePlaceholder}
             className="ls-input resize-none"
+          />
+          <button type="submit" className="ls-btn-primary w-full">
+            {dict.common.save}
+          </button>
+        </form>
+      </Sheet>
+
+      {/* Now Playing sheet */}
+      <Sheet open={nowPlayingOpen} onClose={() => setNowPlayingOpen(false)} title={dict.home.nowPlayingTitle}>
+        <form onSubmit={saveNowPlaying} className="space-y-3">
+          <input
+            type="text"
+            maxLength={80}
+            value={npTitle}
+            onChange={(e) => setNpTitle(e.target.value)}
+            placeholder={dict.home.nowPlayingNamePlaceholder}
+            className="ls-input"
+          />
+          <input
+            type="text"
+            maxLength={80}
+            value={npArtist}
+            onChange={(e) => setNpArtist(e.target.value)}
+            placeholder={dict.home.nowPlayingArtistPlaceholder}
+            className="ls-input"
+          />
+          <input
+            type="url"
+            maxLength={300}
+            value={npUrl}
+            onChange={(e) => setNpUrl(e.target.value)}
+            placeholder={dict.home.nowPlayingUrlPlaceholder}
+            className="ls-input"
           />
           <button type="submit" className="ls-btn-primary w-full">
             {dict.common.save}

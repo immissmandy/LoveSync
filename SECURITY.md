@@ -26,8 +26,9 @@
    - Helmet CSP (`script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, HSTS in Produktion).
    - `Cache-Control: no-store` für private API-Antworten; Service Worker umgeht `/api/*` und `/socket.io/*` strikt.
 5. **Private Uploads**:
-   - Magic-Byte-Validierung erlaubt nur PNG, JPEG, WebP und GIF (kein SVG-Upload gegen Stored XSS).
-   - Speicherung außerhalb des öffentlichen Static-Roots unter zufälligen UUID-Dateinamen (`0600`).
+   - Magic-Byte-Validierung erlaubt nur PNG, JPEG, WebP und GIF (kein SVG-Upload gegen Stored XSS) sowie Browser-Sprachnotizen (WebM, M4A, Ogg, WAV, MP3).
+   - **EXIF-/GPS-Entfernung & Bildkompression**: Bilder werden sowohl clientseitig (Canvas) als auch serverseitig (`sharp`, ohne `.withMetadata()`) neu kodiert, wodurch GPS-Koordinaten, Kameramodell und sonstige EXIF-/XMP-/IPTC-Metadaten entfernt werden.
+   - Speicherung außerhalb des öffentlichen Static-Roots unter zufälligen UUID-Dateinamen (`0600`); automatisches Aufräumen verwaister Dateien nach 24 h.
    - Abruf nur über `GET /api/attachments/:id` mit Raumprüfung und `X-Content-Type-Options: nosniff`.
 6. **Serverseitige Vertraulichkeitsregeln**:
    - **Tagesfragen**: Partnerantwort wird serverseitig zurückgehalten, bis beide geantwortet haben; Socket-Broadcasts enthalten keinen Antwort-Klartext.
@@ -38,6 +39,6 @@
 
 ## Bewusste Grenzen (Ehrliche Offenlegung)
 
-- **Keine Ende-zu-Ende-Verschlüsselung (E2EE)**: Nachrichten, Notizen, Erinnerungen und Uploads werden über TLS/HTTPS verschlüsselt übertragen und in PostgreSQL bzw. auf dem persistenten Volume des Servers gespeichert. Der Betreiber des Servers (z. B. du selbst auf deinem eigenen VPS) hat technisch Zugriff auf die Datenbank und Dateivolumes. Verwende daher bei sensiblen Deployments Festplattenverschlüsselung und geschützte Backups.
+- **Optionale Chat-Ende-zu-Ende-Verschlüsselung (E2EE)**: In „Unser Raum“ können beide Personen optional eine gemeinsame Passphrase aktivieren. Neue Chatnachrichten werden im Browser per Web Crypto API (`PBKDF2-SHA256`, 250.000 Iterationen → `AES-GCM-256`) verschlüsselt; Passphrase und Schlüssel verlassen den Browser nie. Medienanhänge, Notizen, Erinnerungen und andere Bereiche außerhalb des Chattexts werden weiterhin über TLS/HTTPS geschützt und unverschlüsselt auf dem eigenen Server gespeichert. Bei Verlust der Passphrase kann der Server verschlüsselte Chatnachrichten nicht wiederherstellen.
 - **Sitzungs- & Code-Verlust**: Wenn ein Teilnehmer sowohl seine Browser-Cookies verliert als auch alle Wiederherstellungscodes verlegt hat, ist keine garantierte Wiederherstellung möglich.
 - **In-Memory Live-State**: Aktive Live-Touch-Koordinaten und High-Five-Zeitfenster liegen im Arbeitsspeicher eines einzelnen Serverprozesses. Bei Multi-Instance-Skalierung wäre ein Redis-Adapter nötig.

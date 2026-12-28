@@ -61,6 +61,29 @@ export function registerChatRoutes(
     };
   });
 
+  // Room-scoped message search (skips E2EE ciphertext messages)
+  app.get('/api/messages/search', { preHandler: requireAuth }, async (req) => {
+    const auth = req.auth!;
+    const query = req.query as { q?: string };
+    const q = (query.q ?? '').trim();
+    if (q.length < 2) return { messages: [] };
+    const rows = await prisma.message.findMany({
+      where: {
+        roomId: auth.roomId,
+        deletedAt: null,
+        text: {
+          contains: q.slice(0, 80),
+          mode: 'insensitive',
+          not: { startsWith: 'ls-e2ee:' },
+        },
+      },
+      include: { attachment: true, replyTo: true, reactions: true },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+    return { messages: rows.map(mapMessage) };
+  });
+
   // Send message (idempotent by client-generated UUID!)
   app.post('/api/messages', { preHandler: requireAuth }, async (req, reply) => {
     const auth = req.auth!;
@@ -234,19 +257,23 @@ export function registerChatRoutes(
     },
     async (req, reply) => {
       const auth = req.auth!;
-      const query = req.query as { purpose?: string };
-      const allowedPurposes = ['general', 'chat', 'memory', 'capsule', 'puzzle', 'drawing'];
+      const query = req.query as { purpose?: string; durationSec?: string };
+      const allowedPurposes = ['general', 'chat', 'voice', 'memory', 'capsule', 'puzzle', 'drawing'];
       const purpose = allowedPurposes.includes(query.purpose ?? '') ? query.purpose! : 'general';
+      const allowAudio = purpose === 'voice' || purpose === 'chat';
+      const parsedDur = query.durationSec ? Number.parseFloat(query.durationSec) : NaN;
+      const durationSec = Number.isFinite(parsedDur) && parsedDur > 0 && parsedDur <= 600 ? parsedDur : null;
 
       const data = await req.file({ limits: { fileSize: config.publicConfig.maxUploadBytes } });
       if (!data) {
-        throw new AppError(400, 'NO_FILE', 'No image file provided.');
+        throw new AppError(400, 'NO_FILE', 'No media file provided.');
       }
       const buffer = await data.toBuffer();
-      const { storageKey, detected } = await savePrivateUpload(
+      const { storageKey, detected, finalBytes } = await savePrivateUpload(
         config.uploadDir,
         buffer,
         config.publicConfig.maxUploadBytes,
+        allowAudio,
       );
 
       const att = await prisma.attachment.create({
@@ -255,9 +282,10 @@ export function registerChatRoutes(
           uploadedById: auth.participantId,
           storageKey,
           mimeType: detected.mimeType,
-          sizeBytes: buffer.length,
+          sizeBytes: finalBytes,
           width: detected.width,
           height: detected.height,
+          durationSec: detected.isAudio ? durationSec : null,
           purpose,
         },
       });

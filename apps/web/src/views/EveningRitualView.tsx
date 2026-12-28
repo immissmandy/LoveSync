@@ -318,7 +318,7 @@ export function EveningRitualView({
                 data-active={symbol === sym}
                 onClick={() => setSymbol(sym)}
               >
-                {SYMBOL_GLYPHS[sym]} {sym}
+                {SYMBOL_GLYPHS[sym]} {dict.eveningSymbols[sym]}
               </button>
             ))}
           </div>

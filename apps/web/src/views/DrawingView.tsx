@@ -8,6 +8,7 @@ import {
   Eraser,
   PenLine,
   Stamp,
+  X,
 } from 'lucide-react';
 import {
   DRAWING_BACKGROUNDS,
@@ -18,6 +19,7 @@ import {
   type DrawingBackground,
   type DrawingDetailDTO,
   type DrawingOpDTO,
+  type DrawingPreviewEvent,
   type DrawingStamp,
   type DrawingSummaryDTO,
 } from '@lovesync/shared';
@@ -186,10 +188,14 @@ export function DrawingView({
   const [stamp, setStamp] = useState<DrawingStamp>('heart');
   const [titleDraft, setTitleDraft] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [clearRequester, setClearRequester] = useState<string | null>(null);
+  const [peerCursor, setPeerCursor] = useState<DrawingPreviewEvent | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<{ x: number; y: number; p: number }[]>([]);
+  const peerPrevRef = useRef<{ x: number; y: number } | null>(null);
+  const lastPreviewEmitRef = useRef(0);
   const isDrawingRef = useRef(false);
 
   const loadList = useCallback(async () => {
@@ -271,19 +277,44 @@ export function DrawingView({
         setConfirmClearOpen(true);
       }
     };
+    const onPreview = (payload: DrawingPreviewEvent) => {
+      if (payload.drawingId !== drawingId || payload.participantId === data.me.id) return;
+      if (!payload.active) {
+        peerPrevRef.current = null;
+        setPeerCursor(null);
+        return;
+      }
+      setPeerCursor(payload);
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx && peerPrevRef.current && active) {
+        const bgEraseColor =
+          active.background === 'night' ? '#1D1928' : active.background === 'paper' ? '#FFFDFB' : '#FFFFFF';
+        ctx.strokeStyle = payload.tool === 'eraser' ? bgEraseColor : payload.color;
+        ctx.lineWidth = payload.size;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(peerPrevRef.current.x * CANVAS_SIZE, peerPrevRef.current.y * CANVAS_SIZE);
+        ctx.lineTo(payload.x * CANVAS_SIZE, payload.y * CANVAS_SIZE);
+        ctx.stroke();
+      }
+      peerPrevRef.current = { x: payload.x, y: payload.y };
+    };
 
     socket.on('drawing:op', onOp);
+    socket.on('drawing:preview', onPreview);
     socket.on('drawing:undo', onUndo);
     socket.on('drawing:cleared', onCleared);
     socket.on('drawing:clear-request', onClearReq);
     return () => {
       socket.emit('drawing:leave', { drawingId });
       socket.off('drawing:op', onOp);
+      socket.off('drawing:preview', onPreview);
       socket.off('drawing:undo', onUndo);
       socket.off('drawing:cleared', onCleared);
       socket.off('drawing:clear-request', onClearReq);
     };
-  }, [active?.id, data.me.id, data.partner?.displayName]);
+  }, [active?.id, active?.background, data.me.id, data.partner?.displayName]);
 
   const toPt = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -339,6 +370,19 @@ export function DrawingView({
       ctx.lineTo(pt.x * CANVAS_SIZE, pt.y * CANVAS_SIZE);
       ctx.stroke();
     }
+    const now = performance.now();
+    if ((tool === 'pen' || tool === 'eraser') && now - lastPreviewEmitRef.current >= 32) {
+      lastPreviewEmitRef.current = now;
+      getSocket().emit('drawing:preview', {
+        drawingId: active.id,
+        color,
+        size,
+        tool,
+        x: pt.x,
+        y: pt.y,
+        active: true,
+      });
+    }
   };
 
   const handlePointerUp = () => {
@@ -346,7 +390,29 @@ export function DrawingView({
     isDrawingRef.current = false;
     const pts = activeStrokeRef.current;
     activeStrokeRef.current = [];
+    if (active && (tool === 'pen' || tool === 'eraser')) {
+      getSocket().emit('drawing:preview', {
+        drawingId: active.id,
+        color,
+        size,
+        tool,
+        x: pts[pts.length - 1]?.x ?? 0.5,
+        y: pts[pts.length - 1]?.y ?? 0.5,
+        active: false,
+      });
+    }
     commitOp(pts);
+  };
+
+  const handleDeleteDrawing = async () => {
+    if (!active) return;
+    const id = active.id;
+    await apiFetch(`/api/drawings/${id}`, { method: 'DELETE' });
+    const remaining = drawings.filter((d) => d.id !== id);
+    setDrawings(remaining);
+    setConfirmDeleteOpen(false);
+    if (remaining[0]) await openDrawing(remaining[0].id);
+    else await createNew('paper');
   };
 
   const handleUndo = () => {
@@ -467,8 +533,8 @@ export function DrawingView({
             </div>
           </div>
 
-          {/* Canvas */}
-          <div className="overflow-hidden rounded-[26px] border border-[var(--border-strong)] shadow-md">
+          {/* Canvas with floating live partner cursor */}
+          <div className="relative overflow-hidden rounded-[26px] border border-[var(--border-strong)] shadow-md">
             <canvas
               ref={canvasRef}
               data-testid="drawing-canvas"
@@ -480,6 +546,20 @@ export function DrawingView({
               onPointerCancel={handlePointerUp}
               className="block aspect-square w-full touch-none cursor-crosshair bg-white"
             />
+            {peerCursor && (
+              <div
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5"
+                style={{ left: `${peerCursor.x * 100}%`, top: `${peerCursor.y * 100}%` }}
+              >
+                <span
+                  className="h-3.5 w-3.5 rounded-full border-2 border-white shadow"
+                  style={{ background: peerCursor.color }}
+                />
+                <span className="rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white whitespace-nowrap">
+                  {peerCursor.displayName}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Toolbar */}
@@ -517,10 +597,10 @@ export function DrawingView({
                     key={st}
                     type="button"
                     onClick={() => setStamp(st)}
-                    className="ls-chip capitalize"
+                    className="ls-chip"
                     data-active={stamp === st}
                   >
-                    {st}
+                    {dict.stamps[st]}
                   </button>
                 ))}
               </div>
@@ -567,6 +647,14 @@ export function DrawingView({
               <button type="button" className="ls-btn-secondary text-xs min-h-[40px]" onClick={exportPng}>
                 <Download className="h-4 w-4" /> {dict.draw.exportPng}
               </button>
+              <button
+                type="button"
+                className="ls-btn-secondary text-xs min-h-[40px]"
+                onClick={() => setConfirmDeleteOpen(true)}
+                aria-label={dict.common.delete}
+              >
+                <X className="h-4 w-4" />
+              </button>
               <button type="button" className="ls-btn-primary text-xs min-h-[40px] ml-auto" onClick={saveToMemory}>
                 <BookmarkPlus className="h-4 w-4" /> {dict.draw.saveMemory}
               </button>
@@ -574,6 +662,17 @@ export function DrawingView({
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={dict.common.delete}
+        description={active?.title ?? ''}
+        confirmLabel={dict.common.delete}
+        cancelLabel={dict.common.cancel}
+        danger
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDeleteDrawing}
+      />
 
       <ConfirmDialog
         open={confirmClearOpen}

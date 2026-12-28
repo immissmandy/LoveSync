@@ -118,3 +118,49 @@ export function calculateRelationshipDuration(startIso: string | Date, now: Date
 
   return { totalDays, years: Math.max(0, years), months: Math.max(0, months), days: Math.max(0, days), hours, minutes };
 }
+
+export interface LocalTimeInfo {
+  formatted: string;
+  hour: number;
+  period: 'morning' | 'afternoon' | 'evening' | 'night';
+  isNight: boolean;
+}
+
+export function localTimeInTimezone(timeZone: string, now: Date = new Date()): LocalTimeInfo {
+  const safeTz = isValidTimezone(timeZone) ? timeZone : 'UTC';
+  const formatted = new Intl.DateTimeFormat(undefined, {
+    timeZone: safeTz,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+  const hourStr = new Intl.DateTimeFormat('en-GB', {
+    timeZone: safeTz,
+    hour: '2-digit',
+    hour12: false,
+  }).format(now);
+  const hour = Number.parseInt(hourStr, 10) % 24;
+  const period: LocalTimeInfo['period'] =
+    hour >= 6 && hour < 12
+      ? 'morning'
+      : hour >= 12 && hour < 18
+        ? 'afternoon'
+        : hour >= 18 && hour < 22
+          ? 'evening'
+          : 'night';
+  return {
+    formatted,
+    hour,
+    period,
+    isNight: period === 'night',
+  };
+}
+
+/** Returns a milestone badge when totalDays hits/recently passes a special count (within 2 days), else null. */
+export function activeMilestoneDays(totalDays: number): number | null {
+  const milestones = [1000, 730, 500, 365, 180, 100, 50, 30, 7];
+  for (const m of milestones) {
+    if (totalDays >= m && totalDays <= m + 2) return m;
+  }
+  return null;
+}

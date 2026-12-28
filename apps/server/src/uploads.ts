@@ -1,82 +1,87 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { AppError } from './errors.js';
 
-export interface DetectedImage {
-  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+export interface DetectedMedia {
+  mimeType: string;
   ext: string;
   width: number | null;
   height: number | null;
+  isAudio: boolean;
 }
 
-/** Strict magic-byte detection. Rejects SVG/HTML/arbitrary binaries to prevent XSS. */
-export function detectImageType(buf: Buffer): DetectedImage | null {
+const MAX_IMAGE_DIMENSION = 1600;
+
+/** Strict magic-byte detection for images. Rejects SVG/HTML/executables to prevent XSS. */
+export function detectImageType(buf: Buffer): DetectedMedia | null {
   if (buf.length < 12) return null;
 
   // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
-    buf[0] === 0x89 &&
-    buf[1] === 0x50 &&
-    buf[2] === 0x4e &&
-    buf[3] === 0x47 &&
-    buf[4] === 0x0d &&
-    buf[5] === 0x0a &&
-    buf[6] === 0x1a &&
-    buf[7] === 0x0a
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
   ) {
-    const width = buf.length >= 24 ? buf.readUInt32BE(16) : null;
-    const height = buf.length >= 24 ? buf.readUInt32BE(20) : null;
-    return { mimeType: 'image/png', ext: 'png', width, height };
+    return { mimeType: 'image/png', ext: 'png', width: null, height: null, isAudio: false };
   }
 
   // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    const dims = parseJpegDimensions(buf);
-    return { mimeType: 'image/jpeg', ext: 'jpg', width: dims.width, height: dims.height };
+    return { mimeType: 'image/jpeg', ext: 'jpg', width: null, height: null, isAudio: false };
   }
 
   // GIF: GIF87a / GIF89a
   if (
-    buf[0] === 0x47 &&
-    buf[1] === 0x49 &&
-    buf[2] === 0x46 &&
-    buf[3] === 0x38 &&
-    (buf[4] === 0x37 || buf[4] === 0x39) &&
-    buf[5] === 0x61
+    buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38 &&
+    (buf[4] === 0x37 || buf[4] === 0x39) && buf[5] === 0x61
   ) {
     const width = buf.length >= 10 ? buf.readUInt16LE(6) : null;
     const height = buf.length >= 10 ? buf.readUInt16LE(8) : null;
-    return { mimeType: 'image/gif', ext: 'gif', width, height };
+    return { mimeType: 'image/gif', ext: 'gif', width, height, isAudio: false };
   }
 
   // WebP: RIFF....WEBP
-  if (
-    buf.toString('ascii', 0, 4) === 'RIFF' &&
-    buf.toString('ascii', 8, 12) === 'WEBP'
-  ) {
-    return { mimeType: 'image/webp', ext: 'webp', width: null, height: null };
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+    return { mimeType: 'image/webp', ext: 'webp', width: null, height: null, isAudio: false };
   }
 
   return null;
 }
 
-function parseJpegDimensions(buf: Buffer): { width: number | null; height: number | null } {
-  let offset = 2;
-  while (offset + 9 < buf.length) {
-    if (buf[offset] !== 0xff) break;
-    const marker = buf[offset + 1]!;
-    if (marker === 0xc0 || marker === 0xc2) {
-      return {
-        height: buf.readUInt16BE(offset + 5),
-        width: buf.readUInt16BE(offset + 7),
-      };
-    }
-    const len = buf.readUInt16BE(offset + 2);
-    if (len < 2) break;
-    offset += 2 + len;
+/** Strict magic-byte detection for browser-recorded voice notes. */
+export function detectAudioType(buf: Buffer): DetectedMedia | null {
+  if (buf.length < 12) return null;
+
+  // WebM / Matroska (EBML header 1A 45 DF A3)
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+    return { mimeType: 'audio/webm', ext: 'webm', width: null, height: null, isAudio: true };
   }
-  return { width: null, height: null };
+
+  // Ogg (OggS)
+  if (buf.toString('ascii', 0, 4) === 'OggS') {
+    return { mimeType: 'audio/ogg', ext: 'ogg', width: null, height: null, isAudio: true };
+  }
+
+  // WAV (RIFF....WAVE)
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE') {
+    return { mimeType: 'audio/wav', ext: 'wav', width: null, height: null, isAudio: true };
+  }
+
+  // MP4 / M4A (....ftyp)
+  if (buf.toString('ascii', 4, 8) === 'ftyp') {
+    return { mimeType: 'audio/mp4', ext: 'm4a', width: null, height: null, isAudio: true };
+  }
+
+  // MP3 (ID3 tag or frame sync FF FB / FF F3 / FF F2)
+  if (
+    buf.toString('ascii', 0, 3) === 'ID3' ||
+    (buf[0] === 0xff && (buf[1] === 0xfb || buf[1] === 0xf3 || buf[1] === 0xf2))
+  ) {
+    return { mimeType: 'audio/mpeg', ext: 'mp3', width: null, height: null, isAudio: true };
+  }
+
+  return null;
 }
 
 export async function ensureUploadDir(uploadDir: string): Promise<void> {
@@ -93,26 +98,89 @@ export function resolveSafeStoragePath(uploadDir: string, storageKey: string): s
   return full;
 }
 
+/**
+ * Saves a private image after stripping ALL EXIF/GPS/camera metadata via sharp,
+ * auto-rotating to display orientation, and constraining dimensions to <= 1600px.
+ */
 export async function savePrivateUpload(
   uploadDir: string,
   buffer: Buffer,
   maxBytes: number,
-): Promise<{ storageKey: string; detected: DetectedImage }> {
+  allowAudio = false,
+): Promise<{ storageKey: string; detected: DetectedMedia; finalBytes: number }> {
   if (buffer.length === 0) {
     throw new AppError(400, 'EMPTY_FILE', 'File is empty.');
   }
   if (buffer.length > maxBytes) {
     throw new AppError(413, 'FILE_TOO_LARGE', 'File exceeds the maximum allowed size.');
   }
+
+  if (allowAudio) {
+    const audio = detectAudioType(buffer);
+    if (audio) {
+      await ensureUploadDir(uploadDir);
+      const storageKey = `${randomUUID()}.${audio.ext}`;
+      const dest = resolveSafeStoragePath(uploadDir, storageKey);
+      await fs.writeFile(dest, buffer, { mode: 0o600 });
+      return { storageKey, detected: audio, finalBytes: buffer.length };
+    }
+  }
+
   const detected = detectImageType(buffer);
   if (!detected) {
-    throw new AppError(415, 'UNSUPPORTED_FILE', 'Only PNG, JPEG, WebP, and GIF images are allowed.');
+    throw new AppError(
+      415,
+      'UNSUPPORTED_FILE',
+      allowAudio
+        ? 'Only PNG, JPEG, WebP, GIF images or WebM/M4A/Ogg/WAV/MP3 audio are allowed.'
+        : 'Only PNG, JPEG, WebP, and GIF images are allowed.',
+    );
   }
+
+  let outputBuf = buffer;
+  let finalMime = detected.mimeType;
+  let finalExt = detected.ext;
+  let width: number | null = detected.width;
+  let height: number | null = detected.height;
+
+  // Re-encode JPEG/PNG/WebP through sharp to strictly strip EXIF/GPS/XMP/IPTC metadata
+  if (detected.mimeType !== 'image/gif') {
+    try {
+      const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 })
+        .rotate() // apply orientation tag BEFORE stripping metadata
+        .resize({
+          width: MAX_IMAGE_DIMENSION,
+          height: MAX_IMAGE_DIMENSION,
+          fit: 'inside',
+          withoutEnlargement: true,
+        });
+
+      const res =
+        detected.mimeType === 'image/png'
+          ? await pipeline.png({ compressionLevel: 8 }).toBuffer({ resolveWithObject: true })
+          : detected.mimeType === 'image/webp'
+            ? await pipeline.webp({ quality: 84 }).toBuffer({ resolveWithObject: true })
+            : await pipeline.jpeg({ quality: 84, mozjpeg: true }).toBuffer({ resolveWithObject: true });
+
+      outputBuf = res.data;
+      width = res.info.width ?? null;
+      height = res.info.height ?? null;
+      // sharp strips all metadata (EXIF/GPS/IPTC/XMP/ICC unless withMetadata is called)
+    } catch {
+      throw new AppError(400, 'INVALID_IMAGE', 'Image file could not be safely processed.');
+    }
+  }
+
   await ensureUploadDir(uploadDir);
-  const storageKey = `${randomUUID()}.${detected.ext}`;
+  const storageKey = `${randomUUID()}.${finalExt}`;
   const dest = resolveSafeStoragePath(uploadDir, storageKey);
-  await fs.writeFile(dest, buffer, { mode: 0o600 });
-  return { storageKey, detected };
+  await fs.writeFile(dest, outputBuf, { mode: 0o600 });
+
+  return {
+    storageKey,
+    detected: { mimeType: finalMime, ext: finalExt, width, height, isAudio: false },
+    finalBytes: outputBuf.length,
+  };
 }
 
 export async function readPrivateUpload(uploadDir: string, storageKey: string): Promise<Buffer> {

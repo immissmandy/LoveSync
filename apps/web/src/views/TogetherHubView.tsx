@@ -7,6 +7,7 @@ import {
   EveningRitualSpotArt,
   HighFiveSpotArt,
   LiveTouchSpotArt,
+  OpenWhenSpotArt,
   PuzzleSpotArt,
   StarJarSpotArt,
   TimeCapsuleSpotArt,
@@ -268,6 +269,27 @@ export function TogetherHubView({
             </button>
           </div>
         </div>
+
+        {/* Open When letters banner */}
+        <button
+          type="button"
+          data-testid="together-openwhen"
+          onClick={() => onSelect('openwhen')}
+          className="paper-dots group flex w-full items-center gap-3.5 rounded-[22px] border border-[var(--border-strong)] p-3.5 text-left transition-transform active:scale-[0.985]"
+          style={{ boxShadow: 'var(--shadow-soft)' }}
+        >
+          <div className="shrink-0 transition-transform group-hover:-rotate-3">
+            <OpenWhenSpotArt size={52} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-display text-[15px] font-extrabold leading-tight">
+              {dict.together.openWhen}
+            </h3>
+            <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-muted)]">
+              {dict.together.openWhenDesc}
+            </p>
+          </div>
+        </button>
       </section>
 
       <hr className="stitched-divider" />

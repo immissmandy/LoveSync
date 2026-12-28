@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import {
   createDrawingSchema,
+  createOpenWhenSchema,
   createPuzzleSchema,
   customSurpriseSchema,
   dailyAnswerSchema,
@@ -34,8 +35,10 @@ import {
   mapHeart,
   mapMemory,
   mapMood,
+  mapOpenWhen,
   mapPuzzle,
   mapReunion,
+  mapRoomSettings,
   mapStar,
   mapTimeCapsule,
   memoryKindToEnum,
@@ -424,7 +427,7 @@ export function registerFeatureRoutes(
         awardStarWithMemory(tx, {
           roomId: auth.roomId,
           source: 'DAILY_QUESTION',
-          title: qEntry.de.slice(0, 60),
+          title: 'dailyQuestion:star',
           note: dateKey,
           color: '#B9A5DF',
           memoryKind: 'NOTE',
@@ -898,15 +901,66 @@ export function registerFeatureRoutes(
     });
     const settings = await prisma.roomSettings.findUnique({ where: { roomId: auth.roomId } });
     hub.emitToRoom(auth.roomId, 'room:updated', {
-      settings: {
-        roomName: settings?.roomName ?? null,
-        relationshipStart: settings?.relationshipStart ? settings.relationshipStart.toISOString() : null,
-        timezone: settings?.timezone ?? 'Europe/Berlin',
-        decoration: (settings?.decoration ?? 'starlight') as 'starlight' | 'sakura' | 'meadow' | 'paper',
-      },
+      settings: mapRoomSettings(settings),
       reunion: mapReunion(updated),
     });
     return { reunion: mapReunion(updated) };
+  });
+
+  /* --------------------------- Open When Letters ----------------------------- */
+
+  app.get('/api/open-when', { preHandler: requireAuth }, async (req) => {
+    const auth = req.auth!;
+    const rows = await prisma.openWhenLetter.findMany({
+      where: { roomId: auth.roomId },
+      orderBy: [{ openedAt: 'asc' }, { createdAt: 'desc' }],
+    });
+    return { letters: rows.map(mapOpenWhen) };
+  });
+
+  app.post('/api/open-when', { preHandler: requireAuth }, async (req, reply) => {
+    const auth = req.auth!;
+    const input = parseOrThrow(createOpenWhenSchema, req.body);
+    const created = await prisma.openWhenLetter.create({
+      data: {
+        roomId: auth.roomId,
+        createdById: auth.participantId,
+        category: input.category,
+        prompt: input.prompt,
+        message: input.message,
+      },
+    });
+    hub.emitToRoom(auth.roomId, 'openwhen:updated', { id: created.id });
+    return reply.status(201).send({ letter: mapOpenWhen(created) });
+  });
+
+  app.post('/api/open-when/:id/open', { preHandler: requireAuth }, async (req) => {
+    const auth = req.auth!;
+    const { id } = req.params as { id: string };
+    const existing = await prisma.openWhenLetter.findFirst({
+      where: { id, roomId: auth.roomId },
+    });
+    if (!existing) throw new AppError(404, 'LETTER_NOT_FOUND', 'Letter not found.');
+    const updated = existing.openedAt
+      ? existing
+      : await prisma.openWhenLetter.update({
+          where: { id },
+          data: { openedAt: new Date() },
+        });
+    hub.emitToRoom(auth.roomId, 'openwhen:updated', { id: updated.id });
+    return { letter: mapOpenWhen(updated), firstOpen: !existing.openedAt };
+  });
+
+  app.delete('/api/open-when/:id', { preHandler: requireAuth }, async (req) => {
+    const auth = req.auth!;
+    const { id } = req.params as { id: string };
+    const existing = await prisma.openWhenLetter.findFirst({
+      where: { id, roomId: auth.roomId },
+    });
+    if (!existing) throw new AppError(404, 'LETTER_NOT_FOUND', 'Letter not found.');
+    await prisma.openWhenLetter.delete({ where: { id } });
+    hub.emitToRoom(auth.roomId, 'openwhen:updated', { id });
+    return { ok: true };
   });
 
   app.delete('/api/reunion', { preHandler: requireAuth }, async (req) => {

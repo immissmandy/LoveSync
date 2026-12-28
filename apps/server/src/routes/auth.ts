@@ -87,6 +87,7 @@ export function registerAuthRoutes(
             color: input.color,
             mascot: input.mascot,
             accessory: input.accessory,
+            timezone: input.timezone ?? 'Europe/Berlin',
             lastSeenAt: new Date(),
           },
         });
@@ -112,14 +113,14 @@ export function registerAuthRoutes(
             codeHash: hashRecoveryCode(c),
           })),
         });
-        // Add a welcoming milestone memory
+        // Add a welcoming milestone memory (language-neutral key localized on client)
         await tx.memory.create({
           data: {
             roomId: room.id,
             createdById: participant.id,
             kind: 'MILESTONE',
             title: input.roomName ?? config.publicConfig.appName,
-            note: 'Our little world began here.',
+            note: 'milestone:origin',
             occurredAt: input.relationshipStart ? new Date(input.relationshipStart) : new Date(),
           },
         });
@@ -463,7 +464,8 @@ export function registerAuthRoutes(
         input.color !== undefined ||
         input.mascot !== undefined ||
         input.accessory !== undefined ||
-        input.avatarFrame !== undefined
+        input.avatarFrame !== undefined ||
+        input.timezone !== undefined
       ) {
         await tx.participant.update({
           where: { id: auth.participantId },
@@ -473,6 +475,7 @@ export function registerAuthRoutes(
             ...(input.mascot !== undefined ? { mascot: input.mascot } : {}),
             ...(input.accessory !== undefined ? { accessory: input.accessory } : {}),
             ...(input.avatarFrame !== undefined ? { avatarFrame: input.avatarFrame } : {}),
+            ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
           },
         });
       }
@@ -520,6 +523,11 @@ export function registerAuthRoutes(
         relationshipStart: input.relationshipStart ? new Date(input.relationshipStart) : null,
         timezone: input.timezone ?? 'Europe/Berlin',
         decoration: input.decoration ?? 'starlight',
+        nowPlayingTitle: input.nowPlayingTitle ?? null,
+        nowPlayingArtist: input.nowPlayingArtist ?? null,
+        nowPlayingUrl: input.nowPlayingUrl ?? null,
+        e2eeEnabled: input.e2eeEnabled ?? false,
+        e2eeSalt: input.e2eeSalt ?? null,
       },
       update: {
         ...(input.roomName !== undefined ? { roomName: input.roomName } : {}),
@@ -528,6 +536,11 @@ export function registerAuthRoutes(
           : {}),
         ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
         ...(input.decoration !== undefined ? { decoration: input.decoration } : {}),
+        ...(input.nowPlayingTitle !== undefined ? { nowPlayingTitle: input.nowPlayingTitle } : {}),
+        ...(input.nowPlayingArtist !== undefined ? { nowPlayingArtist: input.nowPlayingArtist } : {}),
+        ...(input.nowPlayingUrl !== undefined ? { nowPlayingUrl: input.nowPlayingUrl } : {}),
+        ...(input.e2eeEnabled !== undefined ? { e2eeEnabled: input.e2eeEnabled } : {}),
+        ...(input.e2eeSalt !== undefined ? { e2eeSalt: input.e2eeSalt } : {}),
       },
     });
     const reunion = await prisma.reunionCountdown.findUnique({ where: { roomId: auth.roomId } });

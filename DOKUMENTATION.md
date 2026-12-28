@@ -381,6 +381,20 @@ In `.env` `DOMAIN=deine.domain.tld`, `HTTP_PORT=80`, `HTTPS_PORT=443`, `PUBLIC_O
 
 ---
 
+- **v2-Erweiterungen (komplett umgesetzt):**
+  - **EXIF-/GPS-Entfernung & Bildkompression:** Clientseitig (`imageUtils.ts`) + serverseitig über `sharp` (`uploads.ts`, ohne `.withMetadata()`, max. 1600 px, automatische Orientierung).
+  - **Private Sprachnotizen:** `MediaRecorder` im Chat + strikte Audio-Magic-Byte-Prüfung (WebM, M4A, Ogg, WAV, MP3) + Inline-Audioplayer.
+  - **Chat-Suche, Antwort-Sprung & Vollbild-Lightbox:** Raumisolierte Suche (überspringt E2EE-Geheimtext), Klick auf Antwort-Zitate scrollt zur Originalnachricht, Bilder lassen sich im Vollbild öffnen.
+  - **Optionale echte Ende-zu-Ende-Verschlüsselung (Chat):** Web Crypto API (`PBKDF2-SHA256` 250k → `AES-GCM-256`) in `apps/web/src/lib/e2ee.ts`, Schlüssel bleibt nur im Arbeitsspeicher des Browsers.
+  - **„Öffne mich, wenn…“-Briefe:** Neues Modell `OpenWhenLetter`, Vorlagen (*wenn du müde bist*, *wenn du mich vermisst* …), versiegelte Umschläge und eigene Ansicht im „Zusammen“-Heft.
+  - **Zwei Ortszeit-Uhren (ohne GPS) & „Gerade läuft“-Karte:** Persönliche Zeitzone pro Person, Tageszeit-Anzeige (Morgen/Nachmittag/Abend/Nacht), sanfte Nacht-Schlafpose der Maskottchen, sichere `http(s)`-Linkprüfung.
+  - **Meilenstein-Karten:** Automatische ruhige Karten bei 7, 30, 50, 100, 180, 365, 500, 730 und 1000 Tagen.
+  - **Live-Zeichen-Vorschau & Partner-Cursor:** Ephemeres Socket-Event `drawing:preview` ohne DB-Last während des Ziehens + Löschen-Dialog + übersetzte Stempel.
+  - **Saisonale Maskottchen-Accessoires:** Zusätzlich `moonhat`, `sakura` und `headphones`.
+  - **100-%-DE/EN-Übersetzungen & Album-Verlinkung:** Date-Kategorien, Stempel, Abend-Symbole, Start-Meilenstein und Tagesfragen-Sterne vollständig zweisprachig; Erinnerungen verlinken direkt zur Zeichnung/Postkarte/Zeitkapsel.
+  - **Housekeeping-Scheduler:** Bereinigt periodisch abgelaufene Sessions, alte Einladungen und verwaiste Attachments (`apps/server/src/cleanup.ts`).
+  - **Performance, Desktop & CI:** `React.lazy`-Code-Splitting (Web-Startchunk 465 kB, keine Warnung mehr), `lg:max-w-4xl` Desktop-Breite und GitHub-Actions-Workflow `.github/workflows/ci.yml` (Typecheck, Unit, PostgreSQL-Integration, Chromium- **und** WebKit-E2E).
+
 ## 13. Verzeichnis wichtiger Dateien
 
 - [README.md](README.md) — Kurzüberblick & Schnellstart

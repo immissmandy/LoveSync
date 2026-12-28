@@ -7,8 +7,9 @@ import {
   type MemoryKind,
 } from '@lovesync/shared';
 import { GhostHeartEmpty } from '../art/Illustrations.js';
-import { Sheet } from '../components/Ui.js';
+import { Lightbox, Sheet } from '../components/Ui.js';
 import { apiFetch, uploadPrivateImage } from '../lib/api.js';
+import { compressImageForUpload } from '../lib/imageUtils.js';
 import type { Dictionary } from '../lib/i18n.js';
 import { getSocket } from '../lib/socket.js';
 import { useUiStore } from '../lib/store.js';
@@ -19,12 +20,13 @@ export function MemoriesView({
   data: BootstrapDTO;
   dict: Dictionary;
 }) {
-  const { pushToast } = useUiStore();
+  const { pushToast, setTogetherView } = useUiStore();
   const [memories, setMemories] = useState<MemoryDTO[]>([]);
   const [view, setView] = useState<'timeline' | 'calendar'>('timeline');
   const [kindFilter, setKindFilter] = useState<MemoryKind | 'all'>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [selected, setSelected] = useState<MemoryDTO | null>(null);
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
     const d = new Date();
@@ -108,13 +110,29 @@ export function MemoriesView({
 
   const handleUpload = async (file: File) => {
     try {
-      const up = await uploadPrivateImage(file, 'memory', file.name);
+      const processed = await compressImageForUpload(file);
+      const up = await uploadPrivateImage(processed.blob, 'memory', processed.filename);
       setAttachmentId(up.attachment.id);
       setKind('photo');
       pushToast(dict.common.done, 'success');
     } catch {
       pushToast(dict.chat.uploadFailed, 'error');
     }
+  };
+
+  const displayNote = (note: string | null) => {
+    if (!note) return null;
+    if (note === 'milestone:origin' || note === 'Our little world began here.') {
+      return dict.memories.originNote;
+    }
+    return note;
+  };
+
+  const linkedViewFor = (kindVal: MemoryKind) => {
+    if (kindVal === 'drawing') return 'draw' as const;
+    if (kindVal === 'ritual') return 'ritual' as const;
+    if (kindVal === 'capsule') return 'capsules' as const;
+    return null;
   };
 
   const exportMemories = () => {
@@ -329,7 +347,7 @@ export function MemoriesView({
                   </div>
                   {m.note && (
                     <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-[var(--text-muted)]">
-                      {m.note}
+                      {displayNote(m.note)}
                     </p>
                   )}
                   <div className="mt-3 flex items-center justify-between border-t border-dashed border-[var(--border)] pt-2">
@@ -350,14 +368,33 @@ export function MemoriesView({
         {selected && (
           <div className="space-y-4">
             {selected.attachment && (
-              <img src={selected.attachment.url} alt={selected.title} className="max-h-80 w-full rounded-2xl object-cover" />
+              <button
+                type="button"
+                className="block w-full overflow-hidden rounded-2xl"
+                onClick={() => setLightboxSrc(selected.attachment!.url)}
+              >
+                <img src={selected.attachment.url} alt={selected.title} className="max-h-80 w-full rounded-2xl object-cover cursor-zoom-in" />
+              </button>
             )}
             <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
               <span className="ls-chip" data-active="true">{dict.memories.kinds[selected.kind]}</span>
               <span>{new Date(selected.occurredAt).toLocaleString()}</span>
             </div>
-            {selected.note && <p className="whitespace-pre-wrap text-sm leading-relaxed">{selected.note}</p>}
-            <div className="flex gap-2">
+            {selected.note && <p className="whitespace-pre-wrap text-sm leading-relaxed">{displayNote(selected.note)}</p>}
+            <div className="flex flex-wrap gap-2">
+              {linkedViewFor(selected.kind) && (
+                <button
+                  type="button"
+                  className="ls-btn-primary text-sm"
+                  onClick={() => {
+                    const target = linkedViewFor(selected.kind)!;
+                    setSelected(null);
+                    setTogetherView(target);
+                  }}
+                >
+                  {dict.memories.openOrigin} →
+                </button>
+              )}
               <button type="button" className="ls-btn-soft flex-1" onClick={() => toggleFavorite(selected)}>
                 <Heart className={`h-4 w-4 ${selected.favorite ? 'fill-current' : ''}`} />
                 {dict.memories.favorites}
@@ -374,6 +411,8 @@ export function MemoriesView({
           </div>
         )}
       </Sheet>
+
+      <Lightbox src={lightboxSrc} alt={selected?.title} onClose={() => setLightboxSrc(null)} />
 
       {/* Add Manual Memory Sheet */}
       <Sheet open={addOpen} onClose={() => setAddOpen(false)} title={dict.memories.addManual}>

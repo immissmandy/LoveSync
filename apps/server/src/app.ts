@@ -13,6 +13,7 @@ import { createPrismaClient } from './db.js';
 import { handleError } from './errors.js';
 import { isOriginAllowed, verifyCsrfAndOrigin } from './auth.js';
 import { ensureUploadDir } from './uploads.js';
+import { startHousekeepingScheduler } from './cleanup.js';
 import { createRealtimeHub } from './realtime.js';
 import { registerSystemRoutes } from './routes/system.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -109,6 +110,9 @@ export async function buildApp(config: ServerConfig, providedPrisma?: PrismaClie
   });
 
   const hub = createRealtimeHub(app.server, prisma, config);
+  const stopHousekeeping = startHousekeepingScheduler(prisma, config.uploadDir, (msg, meta) => {
+    app.log.info(meta ?? {}, msg);
+  });
 
   registerSystemRoutes(app, prisma, config, hub);
   registerAuthRoutes(app, prisma, config, hub);
@@ -147,6 +151,7 @@ export async function buildApp(config: ServerConfig, providedPrisma?: PrismaClie
   }
 
   app.addHook('onClose', async () => {
+    stopHousekeeping();
     await hub.close();
     if (!providedPrisma) {
       await prisma.$disconnect();

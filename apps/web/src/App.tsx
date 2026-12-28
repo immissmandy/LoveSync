@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -9,26 +9,29 @@ import {
 } from '@lovesync/shared';
 import { apiFetch, setCsrfToken } from './lib/api.js';
 import { getDictionary } from './lib/i18n.js';
-import { connectSocket, disconnectSocket, getSocket } from './lib/socket.js';
+import { connectSocket, disconnectSocket } from './lib/socket.js';
 import { applyThemeToDom, useUiStore } from './lib/store.js';
 import { AppNavigation } from './components/AppNavigation.js';
 import { ConnectionBanner, HeartBurstOverlay, ToastHost } from './components/Ui.js';
 import { Mascot } from './art/Mascot.js';
 import { OnboardingView } from './views/OnboardingView.js';
 import { HomeView } from './views/HomeView.js';
-import { ChatView } from './views/ChatView.js';
-import { TogetherHubView } from './views/TogetherHubView.js';
-import { LiveTouchView } from './views/LiveTouchView.js';
-import { DrawingView } from './views/DrawingView.js';
-import { HighFiveView } from './views/HighFiveView.js';
-import { PuzzleView } from './views/PuzzleView.js';
-import { DailyQuestionView } from './views/DailyQuestionView.js';
-import { DateIdeasView } from './views/DateIdeasView.js';
-import { TimeCapsulesView } from './views/TimeCapsulesView.js';
-import { EveningRitualView } from './views/EveningRitualView.js';
-import { StarJarView } from './views/StarJarView.js';
-import { MemoriesView } from './views/MemoriesView.js';
-import { RoomSettingsView } from './views/RoomSettingsView.js';
+
+// Route-level code splitting for faster mobile startup
+const ChatView = lazy(() => import('./views/ChatView.js').then((m) => ({ default: m.ChatView })));
+const TogetherHubView = lazy(() => import('./views/TogetherHubView.js').then((m) => ({ default: m.TogetherHubView })));
+const LiveTouchView = lazy(() => import('./views/LiveTouchView.js').then((m) => ({ default: m.LiveTouchView })));
+const DrawingView = lazy(() => import('./views/DrawingView.js').then((m) => ({ default: m.DrawingView })));
+const HighFiveView = lazy(() => import('./views/HighFiveView.js').then((m) => ({ default: m.HighFiveView })));
+const PuzzleView = lazy(() => import('./views/PuzzleView.js').then((m) => ({ default: m.PuzzleView })));
+const DailyQuestionView = lazy(() => import('./views/DailyQuestionView.js').then((m) => ({ default: m.DailyQuestionView })));
+const DateIdeasView = lazy(() => import('./views/DateIdeasView.js').then((m) => ({ default: m.DateIdeasView })));
+const TimeCapsulesView = lazy(() => import('./views/TimeCapsulesView.js').then((m) => ({ default: m.TimeCapsulesView })));
+const OpenWhenView = lazy(() => import('./views/OpenWhenView.js').then((m) => ({ default: m.OpenWhenView })));
+const EveningRitualView = lazy(() => import('./views/EveningRitualView.js').then((m) => ({ default: m.EveningRitualView })));
+const StarJarView = lazy(() => import('./views/StarJarView.js').then((m) => ({ default: m.StarJarView })));
+const MemoriesView = lazy(() => import('./views/MemoriesView.js').then((m) => ({ default: m.MemoriesView })));
+const RoomSettingsView = lazy(() => import('./views/RoomSettingsView.js').then((m) => ({ default: m.RoomSettingsView })));
 
 export function App() {
   const qc = useQueryClient();
@@ -79,17 +82,14 @@ export function App() {
   const dict = getDictionary(language);
   const authData = bootstrapQuery.data?.authenticated ? bootstrapQuery.data : null;
 
-  // Keep document title synchronized with central configurable app name
   useEffect(() => {
     document.title = `${config.appName} — ${config.tagline}`;
   }, [config.appName, config.tagline]);
 
-  // Reset scroll cleanly when switching views
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [tab, togetherView]);
 
-  // Listen to OS color-scheme changes when theme === 'system'
   useEffect(() => {
     const mql = window.matchMedia?.('(prefers-color-scheme: dark)');
     if (!mql) return;
@@ -100,7 +100,6 @@ export function App() {
     return () => mql.removeEventListener('change', handler);
   }, []);
 
-  // Track browser online/offline state
   useEffect(() => {
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
@@ -112,7 +111,6 @@ export function App() {
     };
   }, [setOnline]);
 
-  // Sync user's persisted preferences once authenticated
   useEffect(() => {
     if (!authData) return;
     setLanguage(authData.me.language);
@@ -120,7 +118,6 @@ export function App() {
     setReducedMotion(authData.me.reducedMotion);
   }, [authData?.me.id]);
 
-  // Connect Socket.IO when authenticated & listen for global room updates
   useEffect(() => {
     if (!authData) {
       disconnectSocket();
@@ -202,11 +199,7 @@ export function App() {
           <Mascot animal="cat" color="#B9A5DF" pose="sleepy" size={84} className="mx-auto" />
           <h1 className="mt-3 text-xl font-extrabold">{dict.common.offline}</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">{dict.common.unknownError}</p>
-          <button
-            type="button"
-            className="ls-btn-primary mt-5"
-            onClick={() => bootstrapQuery.refetch()}
-          >
+          <button type="button" className="ls-btn-primary mt-5" onClick={() => bootstrapQuery.refetch()}>
             {dict.common.retry}
           </button>
         </div>
@@ -248,12 +241,8 @@ export function App() {
         />
       );
     }
-    if (tab === 'chat') {
-      return <ChatView data={authData} dict={dict} />;
-    }
-    if (tab === 'memories') {
-      return <MemoriesView data={authData} dict={dict} />;
-    }
+    if (tab === 'chat') return <ChatView data={authData} dict={dict} />;
+    if (tab === 'memories') return <MemoriesView data={authData} dict={dict} />;
     if (tab === 'room') {
       return (
         <RoomSettingsView
@@ -270,7 +259,6 @@ export function App() {
       );
     }
 
-    // tab === 'together'
     const back = () => setTogetherView('hub');
     switch (togetherView) {
       case 'touch':
@@ -287,6 +275,8 @@ export function App() {
         return <DateIdeasView data={authData} dict={dict} onBack={back} />;
       case 'capsules':
         return <TimeCapsulesView data={authData} dict={dict} onBack={back} />;
+      case 'openwhen':
+        return <OpenWhenView data={authData} dict={dict} onBack={back} />;
       case 'ritual':
         return <EveningRitualView data={authData} dict={dict} onBack={back} />;
       case 'stars':
@@ -301,24 +291,32 @@ export function App() {
       <ToastHost toasts={toasts} onDismiss={dismissToast} />
       <HeartBurstOverlay triggerKey={heartBurstAt} />
 
-      <main className="mx-auto w-full max-w-2xl px-4 pt-3 pt-safe pb-28 lg:py-6 lg:pb-10">
+      <main className="mx-auto w-full max-w-2xl px-4 pt-3 pt-safe pb-28 lg:max-w-4xl lg:py-6 lg:pb-10">
         <ConnectionBanner
           online={online}
           socketConnected={socketConnected}
           offlineText={dict.common.offline}
           reconnectingText={dict.common.reconnecting}
         />
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${tab}-${tab === 'together' ? togetherView : ''}`}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-          >
-            {renderMain()}
-          </motion.div>
-        </AnimatePresence>
+        <Suspense
+          fallback={
+            <div className="grid min-h-[200px] place-items-center text-sm font-bold text-[var(--text-muted)]">
+              {dict.common.loading}
+            </div>
+          }
+        >
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${tab}-${tab === 'together' ? togetherView : ''}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+            >
+              {renderMain()}
+            </motion.div>
+          </AnimatePresence>
+        </Suspense>
       </main>
 
       <AppNavigation

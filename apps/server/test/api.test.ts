@@ -4,7 +4,9 @@ import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { io as ioClient, type Socket } from 'socket.io-client';
 import type { AddressInfo } from 'node:net';
+import sharp from 'sharp';
 import { buildApp } from '../src/app.js';
+import { runHousekeeping } from '../src/cleanup.js';
 import type { ServerConfig } from '../src/env.js';
 
 const DATABASE_URL =
@@ -354,7 +356,84 @@ describe('LoveSync server integration', () => {
     sockA.disconnect();
     sockB.disconnect();
 
-    // 14. Recovery code login revokes Alice's old session!
+    // 14. V2 features: EXIF/GPS stripping, voice note, chat search, E2EE skip, Open-When, Now Playing, housekeeping
+    const jpegWithExif = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: { r: 242, g: 165, b: 190 } },
+    })
+      .withMetadata({ exif: { IFD0: { ImageDescription: 'SECRET_GPS_TEST' } } })
+      .jpeg()
+      .toBuffer();
+    const jpgUp = await alice.upload('/api/attachments?purpose=chat', jpegWithExif, 'exif.jpg', 'image/jpeg');
+    expect(jpgUp.status).toBe(201);
+    const jpgAttId = (jpgUp.data.attachment as { id: string }).id;
+    const fetchedJpg = await alice.req<Buffer>('GET', `/api/attachments/${jpgAttId}`);
+    expect(fetchedJpg.status).toBe(200);
+    const meta = await sharp(fetchedJpg.data).metadata();
+    expect(meta.exif).toBeUndefined();
+
+    // Minimal valid WAV header (voice note upload)
+    const tinyWav = Buffer.alloc(44);
+    tinyWav.write('RIFF', 0, 'ascii');
+    tinyWav.writeUInt32LE(36, 4);
+    tinyWav.write('WAVEfmt ', 8, 'ascii');
+    tinyWav.writeUInt32LE(16, 16);
+    tinyWav.writeUInt16LE(1, 20);
+    tinyWav.writeUInt16LE(1, 22);
+    tinyWav.writeUInt32LE(8000, 24);
+    tinyWav.writeUInt32LE(8000, 28);
+    tinyWav.writeUInt16LE(1, 32);
+    tinyWav.writeUInt16LE(8, 34);
+    tinyWav.write('data', 36, 'ascii');
+    tinyWav.writeUInt32LE(0, 40);
+    const voiceUp = await alice.upload('/api/attachments?purpose=voice&durationSec=3.2', tinyWav, 'note.wav', 'audio/wav');
+    expect(voiceUp.status).toBe(201);
+    expect((voiceUp.data.attachment as { mimeType: string }).mimeType).toBe('audio/wav');
+
+    // Chat search finds plaintext and skips E2EE ciphertext
+    await alice.req('POST', '/api/messages', { id: crypto.randomUUID(), text: 'ls-e2ee:v1:abc:cozysecret' });
+    const searchPlain = await winner.req<{ messages: { text: string }[] }>('GET', '/api/messages/search?q=cozy');
+    expect(searchPlain.data.messages.some((m) => m.text.includes('cozy world'))).toBe(true);
+    expect(searchPlain.data.messages.some((m) => m.text.startsWith('ls-e2ee:'))).toBe(false);
+
+    // Open-When letter stays hidden until opened
+    const owCreated = await alice.req<{ letter: { id: string; isOpen: boolean; message: string | null } }>(
+      'POST',
+      '/api/open-when',
+      { category: 'tired', prompt: 'Wenn du müde bist', message: 'Ruh dich aus, ich denk an dich.' },
+    );
+    expect(owCreated.status).toBe(201);
+    expect(owCreated.data.letter.isOpen).toBe(false);
+    expect(owCreated.data.letter.message).toBeNull();
+    const owOpened = await winner.req<{ letter: { isOpen: boolean; message: string | null } }>(
+      'POST',
+      `/api/open-when/${owCreated.data.letter.id}/open`,
+      {},
+    );
+    expect(owOpened.data.letter.isOpen).toBe(true);
+    expect(owOpened.data.letter.message).toBe('Ruh dich aus, ich denk an dich.');
+
+    // Now Playing + participant timezone update
+    const roomPatch = await alice.req<{ settings: { nowPlayingTitle: string } }>('PATCH', '/api/room', {
+      nowPlayingTitle: 'Midnight Train',
+      nowPlayingArtist: 'Lofi Cats',
+      nowPlayingUrl: 'https://example.com/song',
+    });
+    expect(roomPatch.status).toBe(200);
+    expect(roomPatch.data.settings.nowPlayingTitle).toBe('Midnight Train');
+    const mePatch = await alice.req<{ me: { timezone: string } }>('PATCH', '/api/me', {
+      timezone: 'Asia/Tokyo',
+    });
+    expect(mePatch.data.me.timezone).toBe('Asia/Tokyo');
+
+    // Reject javascript: URL in nowPlayingUrl
+    const badUrl = await alice.req('PATCH', '/api/room', { nowPlayingUrl: 'javascript:alert(1)' });
+    expect(badUrl.status).toBe(400);
+
+    // Housekeeping executes cleanly
+    const hk = await runHousekeeping(appBundle.prisma, tmpUploadDir);
+    expect(hk.sessionsDeleted).toBeGreaterThanOrEqual(0);
+
+    // 15. Recovery code login revokes Alice's old session!
     const aliceNew = makeClient(baseUrl);
     await aliceNew.req('GET', '/api/csrf');
     const recRes = await aliceNew.req('POST', '/api/auth/recover', { recoveryCode: aliceRecovery });
@@ -362,7 +441,7 @@ describe('LoveSync server integration', () => {
     expect((await alice.req('GET', '/api/messages')).status).toBe(401);
     expect((await aliceNew.req('GET', '/api/messages')).status).toBe(200);
 
-    // 15. Clean room delete removes both rooms
+    // 16. Clean room delete removes both rooms
     expect((await aliceNew.req('DELETE', '/api/room', { confirm: 'DELETE' })).status).toBe(200);
     expect((await stranger.req('DELETE', '/api/room', { confirm: 'DELETE' })).status).toBe(200);
   });

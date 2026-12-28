@@ -175,3 +175,20 @@ export function StarJarSpotArt({ size = 58 }: { size?: number }) {
     </svg>
   );
 }
+
+export function OpenWhenSpotArt({ size = 56 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+      <g transform="rotate(-8 34 40)">
+        <rect x="10" y="26" width="44" height="30" rx="6" fill="var(--butter)" stroke="var(--ink)" strokeWidth="2.2" />
+        <path d="M12 28 L32 43 L52 28" stroke="var(--ink)" strokeWidth="1.8" opacity="0.5" fill="none" />
+      </g>
+      <g transform="rotate(6 46 42)">
+        <rect x="24" y="28" width="46" height="30" rx="6" fill="var(--surface)" stroke="var(--ink)" strokeWidth="2.4" />
+        <path d="M25 30 L47 46 L69 30" fill="var(--primary-soft)" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="47" cy="45" r="6" fill="var(--primary)" stroke="var(--ink)" strokeWidth="1.8" />
+      </g>
+      <path d="M62 16 l1.8 4 4 1.8 -4 1.8 -1.8 4 -1.8 -4 -4 -1.8 4 -1.8z" fill="var(--primary)" />
+    </svg>
+  );
+}

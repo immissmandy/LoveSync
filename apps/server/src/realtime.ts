@@ -11,6 +11,7 @@ import {
   TOUCH_TOLERANCE,
   areTouchesMatched,
   computeHoldProgress,
+  drawingPreviewSchema,
   drawingStrokeSchema,
   highFiveSchema,
   isPuzzleSolved,
@@ -440,6 +441,22 @@ export function createRealtimeHub(
     socket.on('drawing:leave', (payload) => {
       if (typeof payload?.drawingId !== 'string') return;
       socket.leave(drawingChannel(payload.drawingId));
+    });
+
+    // Ephemeral live stroke preview & partner cursor (no DB writes while dragging!)
+    let lastPreviewAt = 0;
+    socket.on('drawing:preview', (rawPayload) => {
+      const nowMs = Date.now();
+      if (rawPayload?.active && nowMs - lastPreviewAt < 28) return;
+      const parsed = drawingPreviewSchema.safeParse(rawPayload);
+      if (!parsed.success) return;
+      lastPreviewAt = nowMs;
+      if (!socket.rooms.has(drawingChannel(parsed.data.drawingId))) return;
+      socket.to(drawingChannel(parsed.data.drawingId)).emit('drawing:preview', {
+        ...parsed.data,
+        participantId,
+        displayName: socket.data.displayName,
+      });
     });
 
     socket.on('drawing:op', async (rawPayload, ack) => {

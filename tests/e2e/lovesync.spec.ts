@@ -37,7 +37,7 @@ test.describe('LoveSync two-partner live experience', () => {
       await pageB.getByTestId('join-submit').click();
       await pageB.getByTestId('enter-home-btn').click();
       await expect(pageB.getByTestId('send-heart-btn')).toBeVisible();
-      await expect(pageA.getByText('Kai')).toBeVisible({ timeout: 6000 });
+      await expect(pageA.getByText('Kai').first()).toBeVisible({ timeout: 6000 });
       if (capture) await pageA.screenshot({ path: `${capture}/02-home-light.png`, fullPage: true });
 
       // --- 3. Realtime Chat sync & persistence ---
@@ -153,9 +153,30 @@ test.describe('LoveSync two-partner live experience', () => {
       await pageA.getByTestId('theme-light').click();
       await expect(pageA.locator('html')).toHaveAttribute('data-theme', 'light');
 
-      // --- 10. Clean up verification ---
+      // --- 9b. Open-When letter create & open ---
+      await pageA.getByTestId('nav-together').click();
+      await pageA.getByTestId('together-openwhen').click();
+      await pageA.getByRole('button', { name: /Brief schreiben|Write a letter/i }).click();
+      await pageA.locator('textarea').fill('Du schaffst das!');
+      await pageA.getByRole('button', { name: /Brief versiegeln|Seal letter/i }).click();
+      await expect(pageA.getByText('Du schaffst das!')).toBeHidden();
+      await pageA.getByRole('button', { name: /Brief öffnen|Open letter/i }).click();
+      await expect(pageA.getByText('Du schaffst das!')).toBeVisible({ timeout: 6000 });
+
+      // --- 10. Clean up verification & delete test room from live DB ---
       await pageA.getByTestId('nav-home').click();
       await expect(pageA.getByText('Mina').first()).toBeVisible();
+      const csrf = await pageA.evaluate(() => {
+        const m = /(?:^|;\s*)ls_csrf=([^;]+)/.exec(document.cookie);
+        return m ? decodeURIComponent(m[1]) : '';
+      });
+      await pageA.evaluate(async (t) => {
+        await fetch('/api/room', {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json', 'x-csrf-token': t },
+          body: JSON.stringify({ confirm: 'DELETE' }),
+        });
+      }, csrf);
     } finally {
       await ctxA.close();
       await ctxB.close();

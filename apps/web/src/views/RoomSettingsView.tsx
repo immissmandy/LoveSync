@@ -27,6 +27,12 @@ import {
 import { Mascot } from '../art/Mascot.js';
 import { ConfirmDialog, Sheet } from '../components/Ui.js';
 import { apiFetch } from '../lib/api.js';
+import {
+  deriveE2eeKey,
+  generateE2eeSalt,
+  getActiveE2eeKey,
+  setActiveE2eeKey,
+} from '../lib/e2ee.js';
 import type { Dictionary } from '../lib/i18n.js';
 import { useUiStore } from '../lib/store.js';
 
@@ -51,12 +57,16 @@ export function RoomSettingsView({
     reducedMotion,
     setReducedMotion,
     pushToast,
+    notifyE2eeChanged,
   } = useUiStore();
 
   const [displayName, setDisplayName] = useState(data.me.displayName);
+  const [myTimezone, setMyTimezone] = useState(data.me.timezone || data.room.settings.timezone);
   const [color, setColor] = useState<PersonalColor>(data.me.color as PersonalColor);
   const [mascot, setMascot] = useState<MascotAnimal>(data.me.mascot);
   const [accessory, setAccessory] = useState<MascotAccessory>(data.me.accessory);
+  const [e2eePass, setE2eePass] = useState('');
+  const [e2eeBusy, setE2eeBusy] = useState(false);
 
   const [roomName, setRoomName] = useState(data.room.settings.roomName ?? '');
   const [relStart, setRelStart] = useState(
@@ -87,9 +97,64 @@ export function RoomSettingsView({
         language,
         theme,
         reducedMotion,
+        timezone: myTimezone.trim() || 'Europe/Berlin',
       }),
     });
     pushToast(dict.common.save, 'success');
+    onUpdated();
+  };
+
+  const e2eeActive = Boolean(data.room.settings.e2eeEnabled && data.room.settings.e2eeSalt);
+  const e2eeUnlocked = Boolean(getActiveE2eeKey(data.room.id));
+
+  const enableE2ee = async () => {
+    if (e2eePass.length < 8) return;
+    setE2eeBusy(true);
+    try {
+      const salt = generateE2eeSalt();
+      const key = await deriveE2eeKey(e2eePass, salt);
+      await apiFetch('/api/room', {
+        method: 'PATCH',
+        body: JSON.stringify({ e2eeEnabled: true, e2eeSalt: salt }),
+      });
+      setActiveE2eeKey(data.room.id, key);
+      notifyE2eeChanged();
+      setE2eePass('');
+      pushToast(dict.room.e2eeStatusOn, 'success');
+      onUpdated();
+    } finally {
+      setE2eeBusy(false);
+    }
+  };
+
+  const unlockE2ee = async () => {
+    if (!data.room.settings.e2eeSalt || e2eePass.length < 1) return;
+    setE2eeBusy(true);
+    try {
+      const key = await deriveE2eeKey(e2eePass, data.room.settings.e2eeSalt);
+      setActiveE2eeKey(data.room.id, key);
+      notifyE2eeChanged();
+      setE2eePass('');
+      pushToast(dict.room.e2eeStatusOn, 'success');
+    } finally {
+      setE2eeBusy(false);
+    }
+  };
+
+  const lockE2ee = () => {
+    setActiveE2eeKey(data.room.id, null);
+    notifyE2eeChanged();
+    pushToast(dict.room.e2eeStatusLocked, 'soft');
+  };
+
+  const disableE2ee = async () => {
+    await apiFetch('/api/room', {
+      method: 'PATCH',
+      body: JSON.stringify({ e2eeEnabled: false }),
+    });
+    setActiveE2eeKey(data.room.id, null);
+    notifyE2eeChanged();
+    pushToast(dict.room.e2eeStatusOff, 'soft');
     onUpdated();
   };
 
@@ -221,6 +286,15 @@ export function RoomSettingsView({
               </button>
             ))}
           </div>
+          <label className="block pt-1">
+            <span className="mb-1 block text-[11px] font-bold text-[var(--text-muted)]">{dict.room.myTimezoneLabel}</span>
+            <input
+              type="text"
+              value={myTimezone}
+              onChange={(e) => setMyTimezone(e.target.value)}
+              className="ls-input min-h-[40px]"
+            />
+          </label>
         </div>
 
         <div className="ls-folio-row flex justify-end bg-[var(--bg-subtle)]/60">
@@ -350,6 +424,77 @@ export function RoomSettingsView({
             <button type="button" className="ls-btn-primary min-h-[40px] px-5 text-sm" onClick={saveRoomAndReunion}>
               {dict.common.save}
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* --- Optional Client-Side E2EE Folio --- */}
+      <section className="space-y-2">
+        <h2 className="px-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          {dict.room.e2eeTitle}
+        </h2>
+        <div className="ls-folio">
+          <div className="ls-folio-row space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[var(--text-muted)]">{dict.room.e2eeDesc}</span>
+            </div>
+            <span
+              className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
+              style={{
+                background: e2eeActive ? (e2eeUnlocked ? 'var(--mint)' : 'var(--butter)') : 'var(--bg)',
+                color: e2eeActive ? (e2eeUnlocked ? 'var(--mint-ink)' : 'var(--butter-ink)') : 'var(--text-muted)',
+              }}
+            >
+              {e2eeActive
+                ? e2eeUnlocked
+                  ? dict.room.e2eeStatusOn
+                  : dict.room.e2eeStatusLocked
+                : dict.room.e2eeStatusOff}
+            </span>
+
+            {(!e2eeActive || !e2eeUnlocked) && (
+              <input
+                type="password"
+                value={e2eePass}
+                onChange={(e) => setE2eePass(e.target.value)}
+                placeholder={dict.room.e2eePassphrasePlaceholder}
+                autoComplete="off"
+                className="ls-input"
+              />
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              {!e2eeActive && (
+                <button
+                  type="button"
+                  disabled={e2eeBusy || e2eePass.length < 8}
+                  className="ls-btn-primary text-xs min-h-[40px]"
+                  onClick={enableE2ee}
+                >
+                  {dict.room.e2eeEnable}
+                </button>
+              )}
+              {e2eeActive && !e2eeUnlocked && (
+                <button
+                  type="button"
+                  disabled={e2eeBusy || e2eePass.length < 1}
+                  className="ls-btn-primary text-xs min-h-[40px]"
+                  onClick={unlockE2ee}
+                >
+                  {dict.room.e2eeUnlock}
+                </button>
+              )}
+              {e2eeActive && e2eeUnlocked && (
+                <button type="button" className="ls-btn-secondary text-xs min-h-[40px]" onClick={lockE2ee}>
+                  {dict.room.e2eeLock}
+                </button>
+              )}
+              {e2eeActive && (
+                <button type="button" className="ls-btn-secondary text-xs min-h-[40px]" onClick={disableE2ee}>
+                  {dict.room.e2eeDisable}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </section>

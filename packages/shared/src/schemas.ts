@@ -7,6 +7,7 @@ import {
   MASCOT_ANIMALS,
   MEMORY_KINDS,
   MOOD_OPTIONS,
+  OPEN_WHEN_PRESETS,
   PERSONAL_COLORS,
   PUZZLE_PRESETS,
   ROOM_DECORATIONS,
@@ -75,8 +76,28 @@ export const updateParticipantSchema = z.object({
   language: languageSchema.optional(),
   theme: themeSchema.optional(),
   reducedMotion: z.boolean().optional(),
+  timezone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .refine(isValidTimezone, 'Invalid timezone')
+    .optional(),
 });
 export type UpdateParticipantInput = z.infer<typeof updateParticipantSchema>;
+
+const safeHttpUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((val) => {
+    try {
+      const u = new URL(val);
+      return u.protocol === 'https:' || u.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }, 'Only http(s) URLs are allowed');
 
 export const updateRoomSchema = z.object({
   roomName: shortText(40).nullable().optional(),
@@ -89,6 +110,11 @@ export const updateRoomSchema = z.object({
     .refine(isValidTimezone, 'Invalid timezone')
     .optional(),
   decoration: roomDecorationSchema.optional(),
+  nowPlayingTitle: shortText(80).nullable().optional(),
+  nowPlayingArtist: shortText(80).nullable().optional(),
+  nowPlayingUrl: safeHttpUrl.nullable().optional(),
+  e2eeEnabled: z.boolean().optional(),
+  e2eeSalt: z.string().trim().max(128).nullable().optional(),
 });
 export type UpdateRoomInput = z.infer<typeof updateRoomSchema>;
 
@@ -291,3 +317,21 @@ export const customSurpriseSchema = z.object({
   dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   content: shortText(300),
 });
+
+export const createOpenWhenSchema = z.object({
+  category: z.enum(OPEN_WHEN_PRESETS).default('custom'),
+  prompt: shortText(100),
+  message: shortText(3000),
+});
+export type CreateOpenWhenInput = z.infer<typeof createOpenWhenSchema>;
+
+export const drawingPreviewSchema = z.object({
+  drawingId: z.string().uuid(),
+  color: hexColor,
+  size: z.number().finite().min(1).max(80),
+  tool: z.enum(['pen', 'eraser']),
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+  active: z.boolean(),
+});
+export type DrawingPreviewInput = z.infer<typeof drawingPreviewSchema>;

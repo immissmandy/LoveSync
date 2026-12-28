@@ -7,6 +7,7 @@ import type {
   MascotAnimal,
   MemoryKind,
   MoodType,
+  OpenWhenCategory,
   PuzzlePresetId,
   RoomDecoration,
   StarSource,
@@ -30,6 +31,7 @@ export interface ParticipantDTO {
   language: Language;
   theme: ThemeChoice;
   reducedMotion: boolean;
+  timezone: string;
   isOnline: boolean;
   lastSeenAt: string | null;
   leftAt: string | null;
@@ -40,6 +42,11 @@ export interface RoomSettingsDTO {
   relationshipStart: string | null;
   timezone: string;
   decoration: RoomDecoration;
+  nowPlayingTitle: string | null;
+  nowPlayingArtist: string | null;
+  nowPlayingUrl: string | null;
+  e2eeEnabled: boolean;
+  e2eeSalt: string | null;
 }
 
 export interface ReunionDTO {
@@ -114,8 +121,32 @@ export interface AttachmentDTO {
   sizeBytes: number;
   width: number | null;
   height: number | null;
+  durationSec: number | null;
   url: string;
   createdAt: string;
+}
+
+export interface OpenWhenLetterDTO {
+  id: string;
+  createdById: string;
+  category: OpenWhenCategory;
+  prompt: string;
+  isOpen: boolean;
+  openedAt: string | null;
+  message: string | null; // hidden until opened
+  createdAt: string;
+}
+
+export interface DrawingPreviewEvent {
+  drawingId: string;
+  participantId: string;
+  displayName: string;
+  color: string;
+  size: number;
+  tool: 'pen' | 'eraser';
+  x: number;
+  y: number;
+  active: boolean;
 }
 
 export interface MessageReplyPreviewDTO {
@@ -331,6 +362,7 @@ export interface ServerToClientEvents {
   'touch:reset': (payload: { reason: 'release' | 'drift' | 'stale' | 'disconnect' }) => void;
   'touch:success': (payload: { star: MemoryStarDTO; memory: MemoryDTO; at: number }) => void;
   'drawing:op': (payload: { drawingId: string; op: DrawingOpDTO }) => void;
+  'drawing:preview': (payload: DrawingPreviewEvent) => void;
   'drawing:undo': (payload: { drawingId: string; opId: string }) => void;
   'drawing:clear-request': (payload: { drawingId: string; requestedById: string; requestedAt: number }) => void;
   'drawing:cleared': (payload: { drawingId: string }) => void;
@@ -343,6 +375,7 @@ export interface ServerToClientEvents {
   'date:updated': (payload: DateIdeaDTO) => void;
   'date:matched': (payload: { idea: DateIdeaDTO; star: MemoryStarDTO }) => void;
   'capsule:updated': (payload: TimeCapsuleDTO) => void;
+  'openwhen:updated': (payload: { id: string }) => void;
   'ritual:updated': (payload: EveningRitualDTO) => void;
   'ritual:completed': (payload: { ritual: EveningRitualDTO; star: MemoryStarDTO; memory: MemoryDTO }) => void;
   'memory:created': (payload: MemoryDTO) => void;
@@ -362,6 +395,15 @@ export interface ClientToServerEvents {
   }) => void;
   'drawing:join': (payload: { drawingId: string }) => void;
   'drawing:leave': (payload: { drawingId: string }) => void;
+  'drawing:preview': (payload: {
+    drawingId: string;
+    color: string;
+    size: number;
+    tool: 'pen' | 'eraser';
+    x: number;
+    y: number;
+    active: boolean;
+  }) => void;
   'drawing:op': (
     payload: {
       opId: string;

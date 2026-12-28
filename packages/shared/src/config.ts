@@ -91,8 +91,24 @@ export const MASCOT_ACCESSORIES = [
   'glasses',
   'beanie',
   'flower',
+  'moonhat',
+  'sakura',
+  'headphones',
 ] as const;
 export type MascotAccessory = (typeof MASCOT_ACCESSORIES)[number];
+
+export const OPEN_WHEN_PRESETS = [
+  'tired',
+  'laugh',
+  'missYou',
+  'hardDay',
+  'proud',
+  'justBecause',
+  'custom',
+] as const;
+export type OpenWhenCategory = (typeof OPEN_WHEN_PRESETS)[number];
+
+export const RELATIONSHIP_MILESTONES = [7, 30, 50, 100, 180, 365, 500, 730, 1000] as const;
 
 export const ROOM_DECORATIONS = [
   'starlight',

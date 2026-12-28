@@ -10,6 +10,10 @@ import {
   CheckCheck,
   Clock,
   AlertCircle,
+  Search,
+  Mic,
+  Square,
+  Lock,
 } from 'lucide-react';
 import {
   REACTION_EMOJIS,
@@ -20,7 +24,15 @@ import {
 } from '@lovesync/shared';
 import { StickerArt } from '../art/Stickers.js';
 import { SleepingCatEmpty } from '../art/Illustrations.js';
+import { Lightbox } from '../components/Ui.js';
 import { apiFetch, uploadPrivateImage } from '../lib/api.js';
+import {
+  decryptChatText,
+  encryptChatText,
+  getActiveE2eeKey,
+  isEncryptedText,
+} from '../lib/e2ee.js';
+import { compressImageForUpload } from '../lib/imageUtils.js';
 import type { Dictionary } from '../lib/i18n.js';
 import {
   enqueueOfflineMessage,
@@ -35,8 +47,9 @@ import { useUiStore } from '../lib/store.js';
 const QUICK_EMOJIS = ['❤️', '🥺', '✨', '🥰', '🤗', '🌙', '🐾', '☕', '🌸', '💌', '😴', '🎶'];
 
 export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary }) {
-  const { online, socketConnected, pushToast } = useUiStore();
+  const { online, socketConnected, pushToast, e2eeUnlockedAt } = useUiStore();
   const [messages, setMessages] = useState<MessageDTO[]>([]);
+  const [decryptedMap, setDecryptedMap] = useState<Record<string, string | null>>({});
   const [hasMore, setHasMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,9 +61,29 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+
+  // Search
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<MessageDTO[] | null>(null);
+
+  // Voice recording
+  const [recording, setRecording] = useState(false);
+  const [recordSec, setRecordSec] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordStartRef = useRef(0);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordCancelledRef = useRef(false);
+
   const fileRef = useRef<HTMLInputElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
+
+  const e2eeKey = getActiveE2eeKey(data.room.id);
+  const e2eeActive = Boolean(data.room.settings.e2eeEnabled);
 
   const upsertMessage = (incoming: MessageDTO) => {
     setMessages((prev) => {
@@ -64,7 +97,26 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     });
   };
 
-  // Load initial messages, draft, and offline queue
+  // Decrypt any E2EE ciphertext messages when key or message list changes
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const encrypted = messages.filter((m) => isEncryptedText(m.text));
+      if (encrypted.length === 0) return;
+      const updates: Record<string, string | null> = {};
+      for (const m of encrypted) {
+        updates[m.id] = await decryptChatText(e2eeKey, m.text!);
+      }
+      if (alive) {
+        setDecryptedMap((prev) => ({ ...prev, ...updates }));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [messages, e2eeKey, e2eeUnlockedAt]);
+
+  // Initial load
   useEffect(() => {
     let active = true;
     (async () => {
@@ -96,7 +148,6 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         setHasMore(hist.hasMore);
         setNextCursor(hist.nextCursor);
         if (draft) setText(draft);
-        // Mark incoming unread as read
         apiFetch('/api/messages/read', { method: 'POST', body: JSON.stringify({}) }).catch(() => {});
       } catch {
         pushToast(dict.common.unknownError, 'error');
@@ -118,7 +169,26 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     return () => clearTimeout(t);
   }, [text, editing]);
 
-  // Flush offline queue whenever we reconnect
+  // Debounced search
+  useEffect(() => {
+    if (!searchOpen || searchQuery.trim().length < 2) {
+      setSearchResults(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch<{ messages: MessageDTO[] }>(
+          `/api/messages/search?q=${encodeURIComponent(searchQuery.trim())}`,
+        );
+        setSearchResults(res.messages);
+      } catch {
+        setSearchResults([]);
+      }
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [searchOpen, searchQuery]);
+
+  // Flush offline queue on reconnect
   useEffect(() => {
     if (!online || !socketConnected) return;
     (async () => {
@@ -189,6 +259,17 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     };
   }, [data.me.id]);
 
+  // Stop active voice recording on unmount
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        recordCancelledRef.current = true;
+        recorderRef.current.stop();
+      }
+    };
+  }, []);
+
   const emitTyping = (val: boolean) => {
     const socket = getSocket();
     if (!socket.connected) return;
@@ -198,6 +279,17 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
       typingTimerRef.current = window.setTimeout(() => {
         socket.emit('typing:set', { isTyping: false });
       }, 2400);
+    }
+  };
+
+  const scrollToMessage = (id: string) => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    const el = document.getElementById(`msg-${id}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightId(id);
+      setTimeout(() => setHighlightId(null), 1600);
     }
   };
 
@@ -212,13 +304,18 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
   };
 
   const sendPayload = async (payload: { text?: string; stickerId?: StickerId; attachmentId?: string }) => {
+    let wireText = payload.text;
+    if (wireText && e2eeActive && e2eeKey) {
+      wireText = await encryptChatText(e2eeKey, wireText);
+    }
+
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     const optimistic: MessageDTO = {
       id,
       roomId: data.room.id,
       senderId: data.me.id,
-      text: payload.text ?? null,
+      text: wireText ?? null,
       stickerId: payload.stickerId ?? null,
       attachment: null,
       replyTo: replyTo
@@ -247,20 +344,20 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), 40);
 
     if (!online && !payload.attachmentId) {
-      await enqueueOfflineMessage({ id, text: payload.text, stickerId: payload.stickerId, replyToId, createdAt });
+      await enqueueOfflineMessage({ id, text: wireText, stickerId: payload.stickerId, replyToId, createdAt });
       return;
     }
 
     try {
       const res = await apiFetch<{ message: MessageDTO }>('/api/messages', {
         method: 'POST',
-        body: JSON.stringify({ id, ...payload, replyToId }),
+        body: JSON.stringify({ id, ...payload, text: wireText, replyToId }),
       });
       upsertMessage(res.message);
       await removeQueuedMessage(id);
     } catch {
       if (!payload.attachmentId) {
-        await enqueueOfflineMessage({ id, text: payload.text, stickerId: payload.stickerId, replyToId, createdAt });
+        await enqueueOfflineMessage({ id, text: wireText, stickerId: payload.stickerId, replyToId, createdAt });
         setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, localStatus: 'queued' } : m)));
       } else {
         setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, localStatus: 'failed' } : m)));
@@ -279,9 +376,10 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
       setEditing(null);
       setText('');
       try {
+        const wireText = e2eeActive && e2eeKey ? await encryptChatText(e2eeKey, trimmed) : trimmed;
         const res = await apiFetch<{ message: MessageDTO }>(`/api/messages/${targetId}`, {
           method: 'PATCH',
-          body: JSON.stringify({ text: trimmed }),
+          body: JSON.stringify({ text: wireText }),
         });
         upsertMessage(res.message);
       } catch {
@@ -298,12 +396,72 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
   const handlePhotoUpload = async (file: File) => {
     setUploading(true);
     try {
-      const res = await uploadPrivateImage(file, 'chat', file.name);
+      const compressed = await compressImageForUpload(file);
+      const res = await uploadPrivateImage(compressed.blob, 'chat', compressed.filename);
       await sendPayload({ attachmentId: res.attachment.id });
     } catch {
       pushToast(dict.chat.uploadFailed, 'error');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const startVoiceRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      pushToast(dict.chat.voiceError, 'error');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : '';
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      recordChunksRef.current = [];
+      recordCancelledRef.current = false;
+      recordStartRef.current = Date.now();
+      setRecordSec(0);
+      setRecording(true);
+
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSec(Math.floor((Date.now() - recordStartRef.current) / 1000));
+      }, 250);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+        setRecording(false);
+        if (recordCancelledRef.current) return;
+        const dur = Math.max(1, (Date.now() - recordStartRef.current) / 1000);
+        const blob = new Blob(recordChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size < 100) return;
+        setUploading(true);
+        try {
+          const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+          const up = await uploadPrivateImage(blob, 'voice', `voice.${ext}`, dur);
+          await sendPayload({ attachmentId: up.attachment.id });
+        } catch {
+          pushToast(dict.chat.voiceError, 'error');
+        } finally {
+          setUploading(false);
+        }
+      };
+      recorder.start();
+    } catch {
+      pushToast(dict.chat.voiceError, 'error');
+    }
+  };
+
+  const stopVoiceRecording = (cancel = false) => {
+    recordCancelledRef.current = cancel;
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.stop();
     }
   };
 
@@ -328,19 +486,52 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     setActiveMenuId(null);
   };
 
+  const renderMessageText = (msg: MessageDTO) => {
+    if (!msg.text) return null;
+    if (isEncryptedText(msg.text)) {
+      const dec = decryptedMap[msg.id];
+      if (dec === null || dec === undefined) {
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs italic text-[var(--text-muted)]">
+            <Lock className="h-3.5 w-3.5" />
+            {dict.chat.encryptedLocked}
+          </span>
+        );
+      }
+      return <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{dec}</p>;
+    }
+    return <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{msg.text}</p>;
+  };
+
+  const shownList = searchOpen && searchResults !== null ? searchResults : messages;
+
   return (
     <div className="flex h-[calc(100dvh-7.5rem)] flex-col lg:h-[calc(100dvh-3.5rem)]">
-      {/* Compact chat header */}
-      <header className="ls-card mb-3 flex items-center justify-between px-4 py-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      {/* Compact chat header with Search & E2EE pill */}
+      <header className="ls-card mb-2.5 flex items-center justify-between gap-2 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <span
             className="h-3 w-3 shrink-0 rounded-full"
             style={{ background: data.partner?.isOnline ? '#55A888' : 'var(--border-strong)' }}
           />
           <div className="min-w-0">
-            <h1 className="truncate text-base font-extrabold">
-              {data.partner?.displayName ?? dict.home.waitingTitle}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="truncate text-base font-extrabold">
+                {data.partner?.displayName ?? dict.home.waitingTitle}
+              </h1>
+              {e2eeActive && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  style={{
+                    background: e2eeKey ? 'var(--mint)' : 'var(--butter)',
+                    color: e2eeKey ? 'var(--mint-ink)' : 'var(--butter-ink)',
+                  }}
+                >
+                  <Lock className="h-2.5 w-2.5" />
+                  {dict.chat.e2eeBadge}
+                </span>
+              )}
+            </div>
             <p className="text-xs text-[var(--text-muted)]">
               {partnerTyping
                 ? `${data.partner?.displayName ?? ''} ${dict.chat.typing}`
@@ -350,29 +541,60 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
             </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSearchOpen((s) => !s);
+            setSearchQuery('');
+            setSearchResults(null);
+          }}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)]"
+          aria-label={dict.chat.searchPlaceholder}
+        >
+          {searchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+        </button>
       </header>
 
+      {searchOpen && (
+        <div className="mb-2">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={dict.chat.searchPlaceholder}
+            className="ls-input min-h-[42px]"
+            autoFocus
+          />
+        </div>
+      )}
+
       {/* Message list */}
-      <div className="flex-1 overflow-y-auto px-1 pb-3 space-y-2.5">
-        {hasMore && (
+      <div className="flex-1 space-y-2.5 overflow-y-auto px-1 pb-3">
+        {hasMore && !searchOpen && (
           <div className="text-center">
-            <button type="button" className="ls-btn-secondary text-xs min-h-[36px]" onClick={loadOlder}>
+            <button type="button" className="ls-btn-secondary min-h-[36px] text-xs" onClick={loadOlder}>
               {dict.chat.loadOlder}
             </button>
           </div>
         )}
 
-        {!loading && messages.length === 0 && (
+        {!loading && shownList.length === 0 && (
           <div className="flex flex-col items-center justify-center py-14 text-center">
             <SleepingCatEmpty size={132} />
-            <h2 className="mt-3 text-lg font-extrabold">{dict.chat.emptyTitle}</h2>
-            <p className="mt-1 max-w-xs text-sm text-[var(--text-muted)]">{dict.chat.emptyDesc}</p>
+            <h2 className="mt-3 text-lg font-extrabold">
+              {searchOpen && searchResults !== null ? dict.chat.searchEmpty : dict.chat.emptyTitle}
+            </h2>
+            {!searchOpen && (
+              <p className="mt-1 max-w-xs text-sm text-[var(--text-muted)]">{dict.chat.emptyDesc}</p>
+            )}
           </div>
         )}
 
-        {messages.map((msg) => {
+        {shownList.map((msg) => {
           const isMine = msg.senderId === data.me.id;
           const isDeleted = Boolean(msg.deletedAt);
+          const isAudio = Boolean(msg.attachment?.mimeType.startsWith('audio/'));
           const timeLabel = new Date(msg.createdAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -381,19 +603,31 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
           return (
             <div
               key={msg.id}
-              className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+              id={`msg-${msg.id}`}
+              className={`flex flex-col transition-all ${isMine ? 'items-end' : 'items-start'} ${
+                highlightId === msg.id ? 'scale-[1.02]' : ''
+              }`}
             >
               <div
-                onClick={() => !isDeleted && setActiveMenuId(activeMenuId === msg.id ? null : msg.id)}
-                className={`relative max-w-[82%] rounded-[22px] px-3.5 py-2.5 shadow-sm transition-transform cursor-pointer ${
-                  msg.stickerId && !isDeleted ? 'bg-transparent shadow-none p-1' : ''
+                onClick={() => {
+                  if (searchOpen) {
+                    scrollToMessage(msg.id);
+                    return;
+                  }
+                  if (!isDeleted) setActiveMenuId(activeMenuId === msg.id ? null : msg.id);
+                }}
+                className={`relative max-w-[84%] cursor-pointer rounded-[22px] px-3.5 py-2.5 shadow-sm transition-all ${
+                  msg.stickerId && !isDeleted ? 'bg-transparent p-1 shadow-none' : ''
                 }`}
                 style={
                   msg.stickerId && !isDeleted
                     ? undefined
                     : {
                         background: isMine ? 'var(--primary-soft)' : 'var(--surface)',
-                        border: '1px solid var(--border)',
+                        border:
+                          highlightId === msg.id
+                            ? '2px solid var(--primary)'
+                            : '1px solid var(--border)',
                         borderBottomRightRadius: isMine ? 8 : 22,
                         borderBottomLeftRadius: isMine ? 22 : 8,
                         color: 'var(--text)',
@@ -401,17 +635,26 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                 }
               >
                 {msg.replyTo && !isDeleted && (
-                  <div className="mb-1.5 rounded-xl border-l-2 border-[var(--primary)] bg-[var(--bg)]/80 px-2.5 py-1 text-xs text-[var(--text-muted)]">
-                    <span className="truncate block max-w-[200px]">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      scrollToMessage(msg.replyTo!.id);
+                    }}
+                    className="mb-1.5 block w-full rounded-xl border-l-2 border-[var(--primary)] bg-[var(--bg)]/80 px-2.5 py-1 text-left text-xs text-[var(--text-muted)]"
+                  >
+                    <span className="block max-w-[200px] truncate">
                       {msg.replyTo.deletedAt
                         ? dict.chat.deleted
                         : msg.replyTo.stickerId
                           ? '✦ Sticker'
                           : msg.replyTo.hasAttachment
-                            ? '📷 Foto'
-                            : msg.replyTo.text}
+                            ? '📎 Media'
+                            : isEncryptedText(msg.replyTo.text)
+                              ? '🔒'
+                              : msg.replyTo.text}
                     </span>
-                  </div>
+                  </button>
                 )}
 
                 {isDeleted ? (
@@ -420,23 +663,31 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                   <StickerArt id={msg.stickerId} size={118} />
                 ) : (
                   <>
-                    {msg.attachment && (
+                    {msg.attachment && !isAudio && (
                       <img
                         src={msg.attachment.url}
                         alt=""
                         loading="lazy"
-                        className="mb-1.5 max-h-64 w-auto rounded-2xl object-cover"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLightboxSrc(msg.attachment!.url);
+                        }}
+                        className="mb-1.5 max-h-64 w-auto cursor-zoom-in rounded-2xl object-cover"
                       />
                     )}
-                    {msg.text && (
-                      <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">
-                        {msg.text}
-                      </p>
+                    {msg.attachment && isAudio && (
+                      <audio
+                        controls
+                        preload="metadata"
+                        src={msg.attachment.url}
+                        onClick={(e) => e.stopPropagation()}
+                        className="mb-1 h-9 max-w-[220px]"
+                      />
                     )}
+                    {renderMessageText(msg)}
                   </>
                 )}
 
-                {/* Meta row */}
                 <div className={`mt-1 flex items-center gap-1 text-[10px] text-[var(--text-muted)] ${isMine ? 'justify-end' : 'justify-start'}`}>
                   <span>{timeLabel}</span>
                   {msg.editedAt && !isDeleted && <span>· {dict.chat.edited}</span>}
@@ -452,7 +703,6 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                 </div>
               </div>
 
-              {/* Reactions row */}
               {msg.reactions.length > 0 && (
                 <div className="mt-1 flex gap-1">
                   {Object.entries(
@@ -473,8 +723,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                 </div>
               )}
 
-              {/* Message quick actions */}
-              {activeMenuId === msg.id && !isDeleted && (
+              {activeMenuId === msg.id && !isDeleted && !searchOpen && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 shadow-md">
                   {REACTION_EMOJIS.map((emoji) => (
                     <button
@@ -497,7 +746,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                   >
                     <Reply className="h-4 w-4" />
                   </button>
-                  {isMine && !msg.stickerId && !msg.attachment && (
+                  {isMine && !msg.stickerId && !msg.attachment && !isEncryptedText(msg.text) && (
                     <button
                       type="button"
                       aria-label={dict.common.edit}
@@ -529,7 +778,6 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         <div ref={endRef} />
       </div>
 
-      {/* Sticker picker drawer */}
       {showStickers && (
         <div className="ls-card mb-2 grid grid-cols-4 gap-2 p-3">
           {STICKER_IDS.map((id) => (
@@ -546,7 +794,6 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         </div>
       )}
 
-      {/* Emoji picker strip */}
       {showEmojis && (
         <div className="ls-card mb-2 flex flex-wrap gap-1.5 p-2.5">
           {QUICK_EMOJIS.map((e) => (
@@ -562,11 +809,10 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         </div>
       )}
 
-      {/* Reply / Editing strip */}
       {(replyTo || editing) && (
         <div className="mb-1.5 flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs">
           <span className="truncate font-bold">
-            {editing ? dict.chat.editing : `${dict.chat.replyingTo}: ${replyTo?.text ?? '✦'}`}
+            {editing ? dict.chat.editing : `${dict.chat.replyingTo}: ${replyTo?.text && !isEncryptedText(replyTo.text) ? replyTo.text : '✦'}`}
           </span>
           <button
             type="button"
@@ -582,71 +828,109 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         </div>
       )}
 
-      {/* Composer */}
-      <form onSubmit={handleSubmit} className="ls-card flex w-full min-w-0 items-center gap-1 p-1.5">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void handlePhotoUpload(file);
-            e.target.value = '';
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-[var(--primary-soft)]"
-          aria-label={dict.chat.photo}
-        >
-          <ImagePlus className="h-[18px] w-[18px]" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setShowStickers((s) => !s);
-            setShowEmojis(false);
-          }}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-[var(--primary-soft)]"
-          aria-label={dict.chat.stickers}
-        >
-          <Sparkles className="h-[18px] w-[18px]" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setShowEmojis((s) => !s);
-            setShowStickers(false);
-          }}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg hover:bg-[var(--primary-soft)]"
-          aria-label="Emojis"
-        >
-          ♡
-        </button>
-        <input
-          type="text"
-          data-testid="chat-input"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            emitTyping(e.target.value.length > 0);
-          }}
-          placeholder={dict.chat.placeholder}
-          className="min-h-[42px] min-w-0 flex-1 bg-transparent px-1.5 text-[16px] outline-none"
-        />
-        <button
-          type="submit"
-          data-testid="chat-send-btn"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95"
-          style={{ background: 'var(--primary-strong)', color: 'var(--text-inverse)' }}
-          aria-label={dict.chat.send}
-        >
-          <Send className="h-[18px] w-[18px]" />
-        </button>
-      </form>
+      {/* Voice recording bar or composer */}
+      {recording ? (
+        <div className="ls-card flex items-center justify-between gap-2 p-2.5">
+          <button
+            type="button"
+            onClick={() => stopVoiceRecording(true)}
+            className="ls-btn-secondary min-h-[38px] px-3 text-xs"
+          >
+            {dict.chat.voiceCancel}
+          </button>
+          <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--danger)] tabular-nums">
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--danger)] animate-pulse-soft" />
+            {Math.floor(recordSec / 60)}:{String(recordSec % 60).padStart(2, '0')}
+          </span>
+          <button
+            type="button"
+            onClick={() => stopVoiceRecording(false)}
+            className="ls-btn-primary min-h-[38px] px-3 text-xs"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+            {dict.chat.voiceStop}
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="ls-card flex w-full min-w-0 items-center gap-1 p-1.5">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/heic"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handlePhotoUpload(file);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-[var(--primary-soft)]"
+            aria-label={dict.chat.photo}
+          >
+            <ImagePlus className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowStickers((s) => !s);
+              setShowEmojis(false);
+            }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-[var(--primary-soft)]"
+            aria-label={dict.chat.stickers}
+          >
+            <Sparkles className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowEmojis((s) => !s);
+              setShowStickers(false);
+            }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg hover:bg-[var(--primary-soft)]"
+            aria-label="Emojis"
+          >
+            ♡
+          </button>
+          <input
+            type="text"
+            data-testid="chat-input"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              emitTyping(e.target.value.length > 0);
+            }}
+            placeholder={dict.chat.placeholder}
+            className="min-h-[42px] min-w-0 flex-1 bg-transparent px-1.5 text-[16px] outline-none"
+          />
+          {text.trim().length === 0 ? (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={startVoiceRecording}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--primary-soft)]"
+              aria-label={dict.chat.voiceRecord}
+            >
+              <Mic className="h-[18px] w-[18px]" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              data-testid="chat-send-btn"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95"
+              style={{ background: 'var(--primary-strong)', color: 'var(--text-inverse)' }}
+              aria-label={dict.chat.send}
+            >
+              <Send className="h-[18px] w-[18px]" />
+            </button>
+          )}
+        </form>
+      )}
+
+      <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
     </div>
   );
 }
