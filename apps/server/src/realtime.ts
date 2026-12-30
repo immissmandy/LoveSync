@@ -30,6 +30,7 @@ import { mapDrawingOp, mapMemory, mapPuzzle, mapStar } from './mappers.js';
 import { awardStarWithMemory } from './stars.js';
 
 interface SocketAuthData {
+  deviceId: string;
   participantId: string;
   roomId: string;
   color: string;
@@ -287,6 +288,7 @@ export function createRealtimeHub(
       });
       if (!participant || participant.leftAt) return next(new Error('Unauthorized'));
 
+      socket.data.deviceId = auth.sessionId;
       socket.data.participantId = participant.id;
       socket.data.roomId = participant.roomId;
       socket.data.color = participant.color;
@@ -330,6 +332,14 @@ export function createRealtimeHub(
     }
 
     // --- Typing indicator ---
+    let lastSignal=0;
+    socket.on('pair:send',kind=>{
+      const at=Date.now();
+      if(!['hug','release','pulse','miss'].includes(kind)|| (kind!=='release'&&at-lastSignal<350))return;
+      lastSignal=at;
+      io.to(roomChannel(roomId)).emit('pair:signal',{kind,sender:participantId,at});
+    });
+
     socket.on('typing:set', (payload) => {
       if (typeof payload?.isTyping !== 'boolean') return;
       socket.to(roomChannel(roomId)).emit('typing:update', {

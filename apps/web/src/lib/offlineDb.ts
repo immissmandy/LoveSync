@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { StickerId } from '@lovesync/shared';
 
 export interface QueuedMessage {
+  owner?: string;
   id: string;
   text?: string;
   stickerId?: StickerId;
@@ -35,17 +36,17 @@ function getDb() {
   return dbPromise;
 }
 
-export async function saveChatDraft(text: string): Promise<void> {
+export async function saveChatDraft(text: string, owner: string): Promise<void> {
   const db = await getDb();
   if (!db) return;
-  if (!text) await db.delete('drafts', 'chat');
-  else await db.put('drafts', text, 'chat');
+  if (!text) await db.delete('drafts', owner);
+  else await db.put('drafts', text, owner);
 }
 
-export async function loadChatDraft(): Promise<string> {
+export async function loadChatDraft(owner: string): Promise<string> {
   const db = await getDb();
   if (!db) return '';
-  return (await db.get('drafts', 'chat')) ?? '';
+  return (await db.get('drafts', owner)) ?? '';
 }
 
 export async function enqueueOfflineMessage(msg: QueuedMessage): Promise<void> {
@@ -54,11 +55,11 @@ export async function enqueueOfflineMessage(msg: QueuedMessage): Promise<void> {
   await db.put('queue', msg);
 }
 
-export async function listQueuedMessages(): Promise<QueuedMessage[]> {
+export async function listQueuedMessages(owner:string): Promise<QueuedMessage[]> {
   const db = await getDb();
   if (!db) return [];
   const all = await db.getAll('queue');
-  return all.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return all.filter(item=>item.owner===owner).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function removeQueuedMessage(id: string): Promise<void> {

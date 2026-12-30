@@ -127,6 +127,7 @@ export interface AttachmentDTO {
 }
 
 export interface OpenWhenLetterDTO {
+  design?:string;
   id: string;
   createdById: string;
   category: OpenWhenCategory;
@@ -345,6 +346,8 @@ export interface TouchCountdownPayload {
 }
 
 export interface ServerToClientEvents {
+ 'world:changed': (state:{revision:number;world:import('./world.js').World}) => void;
+ 'pair:signal': (event:{kind:import('./world.js').Signal;sender:string;at:number})=>void;
   'presence:update': (payload: { participantId: string; isOnline: boolean; lastSeenAt: string }) => void;
   'room:joined': (payload: { partner: ParticipantDTO }) => void;
   'plans:updated': () => void;
@@ -373,6 +376,7 @@ export interface ServerToClientEvents {
   'puzzle:state': (payload: { puzzle: PuzzleSessionDTO }) => void;
   'puzzle:completed': (payload: { puzzle: PuzzleSessionDTO; star: MemoryStarDTO; memory: MemoryDTO }) => void;
   'question:updated': (payload: DailyQuestionStateDTO) => void;
+  'date:deleted': (payload: { id: string }) => void;
   'date:updated': (payload: DateIdeaDTO) => void;
   'date:matched': (payload: { idea: DateIdeaDTO; star: MemoryStarDTO }) => void;
   'capsule:updated': (payload: TimeCapsuleDTO) => void;
@@ -387,6 +391,7 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
+ 'pair:send':(kind:import('./world.js').Signal)=>void;
   'typing:set': (payload: { isTyping: boolean }) => void;
   'message:read': (payload: { messageIds: string[] }) => void;
   'touch:event': (payload: {

@@ -1,3 +1,4 @@
+import {DeviceTools} from './DeviceTools.js';
 import { useState } from 'react';
 import {
   ChevronRight,
@@ -227,6 +228,7 @@ export function RoomSettingsView({
         </p>
         <h1 className="mt-0.5 text-[28px] font-extrabold tracking-tight">{dict.room.title}</h1>
       </header>
+      <DeviceTools/>
 
       {/* --- Profile Folio (Mascot Portrait + inline customization) --- */}
       <section className="ls-folio">
@@ -272,14 +274,14 @@ export function RoomSettingsView({
               />
             ))}
           </div>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex flex-wrap gap-2 py-0.5">
             {MASCOT_ANIMALS.map((m) => (
               <button key={m} type="button" className="ls-chip shrink-0" data-active={mascot === m} onClick={() => setMascot(m)}>
                 {dict.mascots[m]}
               </button>
             ))}
           </div>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex flex-wrap gap-2 py-0.5">
             {MASCOT_ACCESSORIES.map((a) => (
               <button key={a} type="button" className="ls-chip shrink-0" data-active={accessory === a} onClick={() => setAccessory(a)}>
                 {dict.accessories[a]}
@@ -390,7 +392,7 @@ export function RoomSettingsView({
                 <input type="text" value={timezone} onChange={(e) => setTimezone(e.target.value)} className="ls-input" />
               </label>
             </div>
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+            <div className="flex flex-wrap gap-2 pt-1">
               {ROOM_DECORATIONS.map((dec) => (
                 <button key={dec} type="button" className="ls-chip shrink-0" data-active={decoration === dec} onClick={() => setDecoration(dec)}>
                   {dict.decorations[dec]}

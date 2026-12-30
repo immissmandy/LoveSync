@@ -1,3 +1,4 @@
+import {ScreenLock} from './views/DeviceTools.js';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import '@fontsource/dm-sans/400.css';
@@ -34,7 +35,7 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <MotionConfig reducedMotion="user">
-          <App />
+          <ScreenLock><App /></ScreenLock>
         </MotionConfig>
       </QueryClientProvider>
     </ErrorBoundary>

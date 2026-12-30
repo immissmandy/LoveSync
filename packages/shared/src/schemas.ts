@@ -53,6 +53,7 @@ export const createRoomSchema = z.object({
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
 
 export const joinRoomSchema = z.object({
+  timezone: createRoomSchema.shape.timezone,
   code: z.string().trim().min(4).max(24),
   displayName: shortText(30),
   color: personalColorSchema,
@@ -319,6 +320,7 @@ export const customSurpriseSchema = z.object({
 });
 
 export const createOpenWhenSchema = z.object({
+  design:z.enum(['rose','sky','gold']).default('gold'),
   category: z.enum(OPEN_WHEN_PRESETS).default('custom'),
   prompt: shortText(100),
   message: shortText(3000),

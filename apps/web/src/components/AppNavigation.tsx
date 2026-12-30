@@ -72,10 +72,9 @@ export function AppNavigation({ active, onSelect, dict, unreadChat = 0, appName 
       {/* Mobile bottom navigation with iOS safe-area inset */}
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md lg:hidden"
-        style={{ paddingBottom: 'max(0.45rem, env(safe-area-inset-bottom))' }}
+        className="ls-mobile-nav fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md lg:hidden"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-5 px-1 pt-1.5">
+        <div className="mx-auto grid max-w-xl grid-cols-5 px-0.5 pt-1.5">
           {ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = active === item.id;
@@ -86,14 +85,14 @@ export function AppNavigation({ active, onSelect, dict, unreadChat = 0, appName 
                 data-testid={`nav-${item.id}`}
                 onClick={() => onSelect(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="relative flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[11px] font-bold transition-colors"
+                className="relative flex min-h-[60px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl px-0.5 text-[11px] font-bold transition-colors"
                 style={{ color: isActive ? 'var(--text)' : 'var(--text-muted)' }}
               >
                 {isActive && (
                   <motion.span
                     layoutId="mobile-nav-pill"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute top-1 h-8 w-12 rounded-full"
+                    className="absolute top-[5px] h-8 w-12 rounded-full"
                     style={{ background: 'var(--primary-soft)' }}
                   />
                 )}
@@ -108,7 +107,7 @@ export function AppNavigation({ active, onSelect, dict, unreadChat = 0, appName 
                     </span>
                   )}
                 </span>
-                <span className="relative z-10 truncate max-w-full leading-none">
+                <span className="relative z-10 max-w-full leading-none max-[350px]:text-[10px]">
                   {dict.nav[item.labelKey]}
                 </span>
               </button>

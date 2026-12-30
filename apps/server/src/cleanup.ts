@@ -42,13 +42,21 @@ export async function runHousekeeping(
         timeCapsules: { none: {} },
         puzzleConfigs: { none: {} },
       },
-      select: { id: true, storageKey: true },
+      select: { id: true, storageKey: true, roomId:true },
       take: 200,
     }),
   ]);
 
+  const rooms = await prisma.room.findMany({
+    where: {id:{in:[...new Set(orphans.map(file=>file.roomId))]}}, select:{world:true}
+  });
+  const retained = new Set(rooms.flatMap(({world})=>{
+    const room=world as {wall?:string;chatWall?:string;stickers?:string[]};
+    return [room.wall,room.chatWall,...(room.stickers??[])];
+  }));
   let attachmentsDeleted = 0;
   for (const orphan of orphans) {
+    if(retained.has(orphan.id))continue;
     try {
       await prisma.attachment.delete({ where: { id: orphan.id } });
       await deletePrivateUpload(uploadDir, orphan.storageKey);

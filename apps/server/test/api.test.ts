@@ -234,6 +234,20 @@ describe('LoveSync server integration', () => {
     }
     expect((await alice.req<{photos:unknown[]}>('GET', '/api/album/today')).data.photos).toHaveLength(2);
 
+    // Shared room edits reject stale writes and stay private to this room.
+    const snapshot = await alice.req<{ revision: number; world: Record<string, unknown> }>('GET', '/api/world');
+    const edit = { revision: snapshot.data.revision, world: { ...snapshot.data.world, theme: 'forest' } };
+    expect((await alice.req('PUT', '/api/world', edit)).status).toBe(200);
+    expect((await winner.req('PUT', '/api/world', edit)).status).toBe(409);
+    expect((await winner.req('GET', '/api/world')).data).toMatchObject({ world: { theme: 'forest' } });
+    expect((await stranger.req('GET', '/api/world')).data).not.toMatchObject({ world: { theme: 'forest' } });
+    const future = new Date(Date.now() + 3600000).toISOString();
+    const queued = await alice.req<{ id: string }>('POST', '/api/later', { due: future, text: 'Good night' });
+    expect(queued.status).toBe(200);
+    expect((await winner.req('GET', '/api/collection')).data).toMatchObject({ pending: [] });
+    expect((await winner.req('DELETE', '/api/later/' + queued.data.id)).data).toEqual({ count: 0 });
+    expect((await alice.req('DELETE', '/api/later/' + queued.data.id)).data).toEqual({ count: 1 });
+
     // 7. Chat send + UUID idempotency + isolation
     const msgId = crypto.randomUUID();
     const sent1 = await alice.req<{ message: { id: string; text: string }; duplicate: boolean }>(

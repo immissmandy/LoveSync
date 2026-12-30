@@ -1,5 +1,5 @@
-import {useState} from 'react';
-import {useUiStore} from '../lib/store.js';
+import {Playroom} from './Playroom.js';
+import { useFavorites } from '../lib/useFavorites.js';
 import { useQuery } from '@tanstack/react-query';
 import type { BootstrapDTO, DailyQuestionStateDTO } from '@lovesync/shared';
 import {
@@ -27,18 +27,8 @@ export function TogetherHubView({
   dict: Dictionary;
   onSelect: (view: TogetherSubRoute) => void;
 }) {
-  const en=useUiStore(state=>state.language)==='en';
-  const labels:Record<Exclude<TogetherSubRoute,'hub'>,string>={
-    plans:en?'Free time & wishes':'Freie Zeit & Wünsche',touch:dict.together.liveTouch,draw:dict.together.drawing,highfive:dict.together.highFive,puzzle:dict.together.puzzle,question:dict.together.question,ritual:dict.together.ritual,dates:dict.together.dates,openwhen:dict.together.openWhen,capsules:dict.together.capsules,stars:dict.together.stars
-  };
-  type Activity=keyof typeof labels;
-  const key='lovesync.favorites.'+data.me.id;
-  const [pins,setPins]=useState<Activity[]>(()=> (localStorage.getItem(key)??'').split(',').filter((id):id is Activity=>Object.hasOwn(labels,id)).slice(0,2));
-  function pin(id:Activity){
-    const next=pins.includes(id)?pins.filter(p=>p!==id):[...pins,id].slice(-2);
-    localStorage.setItem(key,next.join(','));
-    setPins(next);
-  }
+  const {pins,pin,labels,en} = useFavorites(data.me.id,dict);
+  type Activity = keyof typeof labels;
   const qQuery = useQuery({
     queryKey: ['daily-question'],
     queryFn: () => apiFetch<{ question: DailyQuestionStateDTO }>('/api/daily-question'),
@@ -47,22 +37,25 @@ export function TogetherHubView({
   const partnerOnline = Boolean(data.partner?.isOnline);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Editorial header */}
       <header className="px-1 pt-1">
         <h1 className="mt-0.5 text-[28px] font-extrabold tracking-tight">
           {dict.together.title}
         </h1>
       </header>
+      <Playroom/>
       <div className="space-y-2">
-        <div className="flex gap-2 flex-wrap">{pins.map(id=><button key={id} className="ls-btn-soft" onClick={()=>onSelect(id)}>★ {labels[id]}</button>)}</div>
-        <details><summary className="cursor-pointer font-bold">{en?'Choose favorites':'Favoriten wählen'} · {pins.length}/2</summary>
+        {pins.length > 0 && <div className="flex gap-2 flex-wrap">{pins.map(id=><button key={id} className="ls-btn-soft" onClick={()=>onSelect(id)}>★ {labels[id]}</button>)}</div>}
+        <details><summary className="cursor-pointer py-2 font-bold">{en?'Choose favorites':'Favoriten wählen'} · {pins.length}/2</summary>
           <div className="flex flex-wrap gap-2 pt-2">{(Object.keys(labels) as Activity[]).map(id=><button key={id} className="ls-btn-secondary" aria-pressed={pins.includes(id)} disabled={pins.length===2&&!pins.includes(id)} onClick={()=>pin(id)}>{pins.includes(id)?'★':'☆'} {labels[id]}</button>)}</div>
         </details>
       </div>
 
-      <h2 className="font-hand text-2xl font-bold text-[var(--primary)]">{en?'Together now':'Jetzt gemeinsam'}</h2>
       <section className="space-y-3">
+        <h2 className="px-1 font-hand text-2xl font-bold text-[var(--primary)]">
+          {en ? 'Together now' : 'Jetzt gemeinsam'}
+        </h2>
         {/* Featured Live Touch ticket */}
         <button
           type="button"

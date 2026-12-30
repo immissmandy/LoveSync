@@ -17,8 +17,10 @@ export function useDates(data: BootstrapDTO) {
     const socket = getSocket();
     const reload = () => void refresh();
     socket.on('date:updated', reload);
+    socket.on('date:deleted', reload);
     return () => {
       socket.off('date:updated', reload);
+      socket.off('date:deleted', reload);
     };
   }, [refresh]);
   return query.data?.dates ?? [];

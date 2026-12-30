@@ -222,6 +222,7 @@ export function registerAuthRoutes(
               data: {
                 roomId: invite.roomId,
                 role: 'JOINER',
+                timezone: input.timezone,
                 displayName: input.displayName,
                 color: input.color,
                 mascot: input.mascot,

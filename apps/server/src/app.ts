@@ -1,3 +1,4 @@
+import {registerWorld} from './routes/world.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import Fastify from 'fastify';
@@ -66,6 +67,7 @@ export async function buildApp(config: ServerConfig, providedPrisma?: PrismaClie
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"], // needed for dynamic CSS vars / motion transforms
+        mediaSrc: ["'self'",'blob:'],
         imgSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
         connectSrc: ["'self'", 'ws:', 'wss:'],
@@ -119,6 +121,7 @@ export async function buildApp(config: ServerConfig, providedPrisma?: PrismaClie
   registerAuthRoutes(app, prisma, config, hub);
   registerChatRoutes(app, prisma, config, hub);
   registerFeatureRoutes(app, prisma, hub);
+  registerWorld(app,prisma,hub,config.uploadDir);
 
   // Serve built SPA in production / unified mode
   const indexHtmlPath = path.join(config.staticDir, 'index.html');

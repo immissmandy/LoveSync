@@ -1,3 +1,5 @@
+import {ChatExtras,ChatMedia,BubbleText,uploadChat,scratchPrefix} from './ChatExtras.js';
+import {useWorld} from '../lib/world.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   Send,
@@ -109,6 +111,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
   const endRef = useRef<HTMLDivElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
 
+  const {world,save}=useWorld();
   const e2eeKey = getActiveE2eeKey(data.room.id);
   const e2eeActive = Boolean(data.room.settings.e2eeEnabled);
 
@@ -149,9 +152,10 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     (async () => {
       try {
         const [hist, draft, queued] = await Promise.all([
-          apiFetch<{ messages: MessageDTO[]; hasMore: boolean; nextCursor: string | null }>('/api/messages?limit=50'),
-          loadChatDraft(),
-          listQueuedMessages(),
+          apiFetch<{ messages: MessageDTO[]; hasMore: boolean; nextCursor: string | null }>('/api/messages?limit=50')
+            .catch(()=>({messages:[] as MessageDTO[],hasMore:false,nextCursor:null})),
+          loadChatDraft(data.me.id),
+          listQueuedMessages(data.me.id),
         ]);
         if (!active) return;
         const queuedDtos: MessageDTO[] = queued
@@ -189,12 +193,12 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
 
   // Persist draft in IndexedDB
   useEffect(() => {
-    if (editing) return;
+    if (editing||loading) return;
     const t = setTimeout(() => {
-      saveChatDraft(text).catch(() => {});
+      saveChatDraft(text,data.me.id).catch(() => {});
     }, 250);
     return () => clearTimeout(t);
-  }, [text, editing]);
+  }, [text, editing, loading]);
 
   // Debounced search
   useEffect(() => {
@@ -219,7 +223,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
   useEffect(() => {
     if (!online || !socketConnected) return;
     (async () => {
-      const queued = await listQueuedMessages();
+      const queued = await listQueuedMessages(data.me.id);
       for (const item of queued) {
         try {
           const res = await apiFetch<{ message: MessageDTO }>('/api/messages', {
@@ -331,6 +335,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
   };
 
   const sendPayload = async (payload: { text?: string; stickerId?: StickerId; attachmentId?: string }) => {
+    if(e2eeActive&&!e2eeKey&&payload.text){pushToast(dict.chat.encryptedLocked,'error');return}
     let wireText = payload.text;
     if (wireText && e2eeActive && e2eeKey) {
       wireText = await encryptChatText(e2eeKey, wireText);
@@ -371,7 +376,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), 40);
 
     if (!online && !payload.attachmentId) {
-      await enqueueOfflineMessage({ id, text: wireText, stickerId: payload.stickerId, replyToId, createdAt });
+      await enqueueOfflineMessage({ owner:data.me.id,id, text: wireText, stickerId: payload.stickerId, replyToId, createdAt });
       return;
     }
 
@@ -384,7 +389,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
       await removeQueuedMessage(id);
     } catch {
       if (!payload.attachmentId) {
-        await enqueueOfflineMessage({ id, text: wireText, stickerId: payload.stickerId, replyToId, createdAt });
+        await enqueueOfflineMessage({ owner:data.me.id,id, text: wireText, stickerId: payload.stickerId, replyToId, createdAt });
         setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, localStatus: 'queued' } : m)));
       } else {
         setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, localStatus: 'failed' } : m)));
@@ -396,6 +401,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     e.preventDefault();
     const trimmed = text.trim();
     if (!trimmed) return;
+    if(e2eeActive&&!e2eeKey){pushToast(dict.chat.encryptedLocked,'error');return}
     emitTyping(false);
 
     if (editing) {
@@ -416,7 +422,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     }
 
     setText('');
-    await saveChatDraft('');
+    await saveChatDraft('',data.me.id);
     await sendPayload({ text: trimmed });
   };
 
@@ -424,7 +430,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
     setUploading(true);
     try {
       const compressed = await compressImageForUpload(file);
-      const res = await uploadPrivateImage(compressed.blob, 'chat', compressed.filename);
+      const res = await uploadChat(compressed.blob,compressed.filename,e2eeKey,e2eeActive);
       await sendPayload({ attachmentId: res.attachment.id });
     } catch {
       pushToast(dict.chat.uploadFailed, 'error');
@@ -471,7 +477,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         setUploading(true);
         try {
           const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
-          const up = await uploadPrivateImage(blob, 'voice', `voice.${ext}`, dur);
+          const up = await uploadChat(blob,`voice.${ext}`,e2eeKey,e2eeActive,dur);
           await sendPayload({ attachmentId: up.attachment.id });
         } catch {
           pushToast(dict.chat.voiceError, 'error');
@@ -525,15 +531,16 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
           </span>
         );
       }
-      return <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{dec}</p>;
+      return <BubbleText text={dec}/>;
     }
-    return <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{msg.text}</p>;
+    return <BubbleText text={msg.text}/>;
   };
 
   const shownList = searchOpen && searchResults !== null ? searchResults : messages;
 
   return (
-    <div className="flex h-[calc(100dvh-7.5rem)] flex-col lg:h-[calc(100dvh-3.5rem)]">
+    <div className="ls-chat relative isolate flex flex-col">
+      {world.chatWall&&<img className="nest-wall -z-10" src={'/api/attachments/'+world.chatWall} alt=""/>}
       {/* Compact chat header with Search & E2EE pill */}
       <header className="ls-card mb-2.5 flex items-center justify-between gap-2 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -569,6 +576,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
           </div>
         </div>
 
+        <ChatExtras text={text} clear={()=>{setText('');void saveChatDraft('',data.me.id)}} send={sendPayload} zoom={setLightboxSrc}/>
         <button
           type="button"
           onClick={() => {
@@ -597,7 +605,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
       )}
 
       {/* Message list */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto px-1 pb-3">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-1 pb-3">
         {hasMore && !searchOpen && (
           <div className="text-center">
             <button type="button" className="ls-btn-secondary min-h-[36px] text-xs" onClick={loadOlder}>
@@ -607,7 +615,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         )}
 
         {!loading && shownList.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-14 text-center">
+          <div className="flex min-h-full flex-col items-center justify-center px-4 py-6 text-center">
             <SleepingCatEmpty size={132} />
             <h2 className="mt-3 text-lg font-extrabold">
               {searchOpen && searchResults !== null ? dict.chat.searchEmpty : dict.chat.emptyTitle}
@@ -672,7 +680,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                   msg.stickerId && !isDeleted
                     ? undefined
                     : {
-                        background: isMine ? 'var(--primary-soft)' : 'var(--surface)',
+                        background: isMine && world.chatColor ? 'color-mix(in srgb, '+world.chatColor+' 35%, var(--surface))' : isMine ? 'var(--primary-soft)' : 'var(--surface)',
                         border:
                           highlightId === msg.id
                             ? '2px solid var(--primary)'
@@ -699,7 +707,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                           ? '✦ Sticker'
                           : msg.replyTo.hasAttachment
                             ? '📎 Media'
-                            : isEncryptedText(msg.replyTo.text)
+                            : (isEncryptedText(msg.replyTo.text)||msg.replyTo.text?.startsWith(scratchPrefix))
                               ? '🔒'
                               : msg.replyTo.text}
                     </span>
@@ -712,27 +720,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
                   <StickerArt id={msg.stickerId} size={118} />
                 ) : (
                   <>
-                    {msg.attachment && !isAudio && (
-                      <img
-                        src={msg.attachment.url}
-                        alt=""
-                        loading="lazy"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setLightboxSrc(msg.attachment!.url);
-                        }}
-                        className="mb-1.5 max-h-64 w-auto cursor-zoom-in rounded-2xl object-cover"
-                      />
-                    )}
-                    {msg.attachment && isAudio && (
-                      <audio
-                        controls
-                        preload="metadata"
-                        src={msg.attachment.url}
-                        onClick={(e) => e.stopPropagation()}
-                        className="mb-1 h-9 max-w-[220px]"
-                      />
-                    )}
+                    {msg.attachment && <ChatMedia roomId={data.room.id} file={msg.attachment} zoom={setLightboxSrc} sticker={world.stickers.includes(msg.attachment.id)}/>}
                     {renderMessageText(msg)}
                   </>
                 )}
@@ -775,6 +763,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
               {activeMenuId === msg.id && !isDeleted && !searchOpen && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 shadow-md">
                   {!msg.localStatus&&<button className="ls-btn-soft text-sm" onClick={()=>remember(msg)}>{en?'Save to album':'Ins Erinnerungsalbum'}</button>}
+                  {!msg.localStatus&&<button className="ls-chip" onClick={()=>{void save({pins:world.pins.includes(msg.id)?world.pins.filter(id=>id!==msg.id):[msg.id,...world.pins].slice(0,12)});setActiveMenuId(null)}}>📌 {world.pins.includes(msg.id)?(en?'Unpin':'Lösen'):(en?'Pin':'Anheften')}</button>}
                   {REACTION_EMOJIS.map((emoji) => (
                     <button
                       key={emoji}
@@ -862,7 +851,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
       {(replyTo || editing) && (
         <div className="mb-1.5 flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs">
           <span className="truncate font-bold">
-            {editing ? dict.chat.editing : `${dict.chat.replyingTo}: ${replyTo?.text && !isEncryptedText(replyTo.text) ? replyTo.text : '✦'}`}
+            {editing ? dict.chat.editing : `${dict.chat.replyingTo}: ${replyTo?.text && !isEncryptedText(replyTo.text) && !replyTo.text.startsWith(scratchPrefix) ? replyTo.text : '✦'}`}
           </span>
           <button
             type="button"
@@ -878,7 +867,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
         </div>
       )}
 
-      {!recording&&!editing&&<div className="flex gap-2 overflow-x-auto py-1">
+      {!recording&&!editing&&<div className="flex shrink-0 gap-2 overflow-x-auto pt-2 pb-3">
         {(en?['Just listen, please','I need some closeness','Tell me more']:['Bitte nur zuhören','Ich brauche gerade Nähe','Erzähl mir mehr']).map(phrase=>
           <button key={phrase} className="ls-chip shrink-0" onClick={()=>setText(value=>value?value+' · '+phrase:phrase)}>{phrase}</button>)}
       </div>}
@@ -906,7 +895,7 @@ export function ChatView({ data, dict }: { data: BootstrapDTO; dict: Dictionary 
           </button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="ls-card flex w-full min-w-0 items-center gap-1 p-1.5">
+        <form onSubmit={handleSubmit} className="ls-card flex w-full min-w-0 shrink-0 items-center gap-1 p-2">
           <input
             ref={fileRef}
             type="file"

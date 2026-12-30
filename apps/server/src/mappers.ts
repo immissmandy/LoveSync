@@ -122,6 +122,7 @@ export function mapOpenWhen(l: OpenWhenLetter): OpenWhenLetterDTO {
     createdById: l.createdById,
     category: (l.category ?? 'custom') as OpenWhenCategory,
     prompt: l.prompt,
+    design: l.design,
     isOpen,
     openedAt: l.openedAt ? l.openedAt.toISOString() : null,
     message: isOpen ? l.message : null,

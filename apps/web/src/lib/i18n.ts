@@ -6,7 +6,7 @@ const de = {
     chat: 'Chat',
     together: 'Zusammen',
     memories: 'Album',
-    room: 'Unser Raum',
+    room: 'Raum',
   },
   common: {
     save: 'Speichern',
@@ -35,7 +35,7 @@ const de = {
   },
   onboarding: {
     heroLine: 'Zwei Menschen. Ein kleines Universum.',
-    heroSub: 'Ein privates digitales Zuhause nur für euch beide. Keine Konten, keine E-Mails, keine Werbung.',
+    heroSub: 'Schickt euch kleine Gesten, plant euer nächstes Date und sammelt Erinnerungen. Nur ihr zwei, ohne Anmeldung.',
     createRoom: 'Unseren Raum erstellen',
     joinRoom: 'Einem Raum beitreten',
     recoverDevice: 'Gerät wiederherstellen',
@@ -159,7 +159,7 @@ const de = {
     paper: 'Warmes Papier',
   } satisfies Record<RoomDecoration, string>,
   chat: {
-    placeholder: 'Schreib etwas Liebes...',
+    placeholder: 'Nachricht …',
     send: 'Senden',
     replyingTo: 'Antwort an',
     editing: 'Nachricht bearbeiten',
@@ -462,7 +462,7 @@ const en: typeof de = {
     chat: 'Chat',
     together: 'Together',
     memories: 'Memories',
-    room: 'Our Room',
+    room: 'Room',
   },
   common: {
     save: 'Save',
@@ -491,7 +491,7 @@ const en: typeof de = {
   },
   onboarding: {
     heroLine: 'Two people. One little universe.',
-    heroSub: 'A private digital home just for the two of you. No accounts, no email, no ads.',
+    heroSub: 'Send a little love, plan your next date and save your memories. Just the two of you, no sign-up.',
     createRoom: 'Create our room',
     joinRoom: 'Join a room',
     recoverDevice: 'Recover my device',
@@ -615,7 +615,7 @@ const en: typeof de = {
     paper: 'Warm paper',
   } satisfies Record<RoomDecoration, string>,
   chat: {
-    placeholder: 'Write something sweet...',
+    placeholder: 'Message …',
     send: 'Send',
     replyingTo: 'Replying to',
     editing: 'Editing message',

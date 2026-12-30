@@ -1,3 +1,7 @@
+import {Nest,Gestures} from './Nest.js';
+import {useWorld} from '../lib/world.js';
+import { isEncryptedText } from '../lib/e2ee.js';
+import { useFavorites } from '../lib/useFavorites.js';
 import {SharedDay} from './SharedDay.js';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -110,6 +114,7 @@ export function HomeView({
     queryFn: () => apiFetch<{ surprise: DailySurpriseDTO }>('/api/surprise/today'),
   });
 
+  const {signal}=useWorld();
   const myMood = data.moods.find((m) => m.participantId === data.me.id) ?? null;
   const partnerMood = data.partner
     ? data.moods.find((m) => m.participantId === data.partner!.id) ?? null
@@ -224,6 +229,7 @@ export function HomeView({
     qc.invalidateQueries({ queryKey: ['surprise-today'] });
   };
 
+  const { pins, labels } = useFavorites(data.me.id, dict);
   const q = questionQuery.data?.question;
   const surprise = surpriseQuery.data?.surprise;
   const decorClass = `decor-${data.room.settings.decoration}`;
@@ -255,7 +261,7 @@ export function HomeView({
         </div>
 
         {/* Both mascots side by side */}
-        <div className="room-scene" data-night={myLocal.isNight}>
+        <div className="room-scene" data-hug={signal==='hug'} data-night={myLocal.isNight}>
           <button type="button" className="room-window" onClick={onOpenReunionSettings}>
             <span>{myLocal.isNight?'☾':'☀'}</span>
             {countdown && !countdown.isPast ? (
@@ -277,7 +283,7 @@ export function HomeView({
               animal={data.me.mascot}
               color={data.me.color}
               accessory={data.me.accessory}
-              pose="happy"
+              pose={myLocal.isNight?'sleepy':'happy'}
               size={84}
               label={data.me.displayName}
             />
@@ -363,6 +369,7 @@ export function HomeView({
             {dict.home.sendHeart}
           </button>
         </div>
+        <Gestures/>
         {/* If partner hasn't joined yet, show gentle invite reminder */}
         {!data.partner && data.room.status === 'OPEN' && (
           <div className="mt-3 rounded-2xl border border-dashed border-[var(--primary)] bg-[var(--bg)] p-3.5 text-center">
@@ -392,7 +399,17 @@ export function HomeView({
         )}
       </section>
 
+      {pins.length > 0 && (
+        <div className="flex gap-2">
+          {pins.map(id => (
+            <button key={id} className="ls-btn-soft min-w-0 flex-1 text-sm" onClick={() => setTogetherView(id)}>
+              ★ {labels[id]}
+            </button>
+          ))}
+        </div>
+      )}
       <SharedDay data={data} home question={q}/>
+      <section className="ls-card p-4"><Nest/></section>
 
       {/* Milestone celebration card (quiet, zero guilt) */}
       {milestoneDays && (
@@ -649,7 +666,7 @@ export function HomeView({
                   {m.senderId === data.me.id ? data.me.displayName : (data.partner?.displayName ?? '')}:
                 </span>
                 <span className="flex-1 truncate text-[var(--text-muted)]">
-                  {m.deletedAt ? dict.chat.deleted : m.stickerId ? '✦ Sticker' : m.attachment ? '📷' : m.text}
+                  {m.deletedAt ? dict.chat.deleted : m.stickerId ? '✦ Sticker' : m.attachment ? (m.attachment.mimeType.startsWith('audio/') ? '🎙' : '📷') : isEncryptedText(m.text) ? '🔒' : m.text?.startsWith('✧rubbel✧') ? '🎁' : m.text}
                 </span>
               </div>
             ))}
@@ -660,8 +677,8 @@ export function HomeView({
       {/* Quick Activity Shortcuts */}
       </details>
       <section>
-        <h2 className="mb-2.5 px-1 text-sm font-extrabold">{dict.home.quickActivities}</h2>
-        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+        <h2 className="mb-3 px-1 text-base font-extrabold">{dict.home.quickActivities}</h2>
+        <div className="grid grid-cols-2 gap-3 min-[410px]:grid-cols-3 sm:grid-cols-6">
           {[
             { id: 'touch', label: dict.together.liveTouch, art: <LiveTouchSpotArt size={44} /> },
             { id: 'draw', label: dict.together.drawing, art: <DrawingSpotArt size={44} /> },
@@ -674,10 +691,10 @@ export function HomeView({
               key={item.id}
               type="button"
               onClick={() => setTogetherView(item.id as Parameters<typeof setTogetherView>[0])}
-              className="ls-card flex min-h-[86px] flex-col items-center justify-center gap-1 p-2 text-center transition-transform hover:-translate-y-0.5 active:scale-95"
+              className="ls-card flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2 p-2.5 text-center transition-transform hover:-translate-y-0.5 active:scale-95"
             >
               {item.art}
-              <span className="text-sm font-bold leading-tight">{item.label}</span>
+              <span className="max-w-full break-words text-sm font-bold leading-tight">{item.label}</span>
             </button>
           ))}
         </div>

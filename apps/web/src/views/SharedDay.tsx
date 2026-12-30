@@ -1,3 +1,4 @@
+import { DateTimeCard } from '../components/DateTimeCard.js';
 import { decryptChatText, getActiveE2eeKey, isEncryptedText } from '../lib/e2ee.js';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -106,13 +107,10 @@ export function SharedDay({
       {home && (
         <section className="ls-card p-4 space-y-3">
           {next && (
-            <button className="block text-left" onClick={() => setTogetherView('dates')}>
-              <b>{next.title}</b> ·{' '}
-              {new Date(next.scheduledFor!).toLocaleString(language, {
-                timeZone: data.me.timezone || data.room.settings.timezone,
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}
+            <button className="block w-full text-left" onClick={() => setTogetherView('dates')}>
+              <span className="text-sm font-bold text-[var(--primary)]">{en ? 'Your next date' : 'Euer nächstes Date'}</span>
+              <b className="block break-words">{next.title} →</b>
+              <DateTimeCard data={data} at={next.scheduledFor!} />
             </button>
           )}
           {letter ? (
@@ -206,13 +204,13 @@ export function SharedDay({
           </div>
           {!album.photos.some((p) => p.createdById === data.me.id) && (
             <form
-              className="space-y-2"
+              className="space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 void submit(e.currentTarget);
               }}
             >
-              <input type="file" name="photo" required accept="image/*" className="w-full text-sm" />
+              <input type="file" name="photo" required accept="image/*" className="ls-photo-input w-full min-w-0 truncate text-sm" />
               <input
                 className="ls-input"
                 name="caption"
@@ -220,7 +218,7 @@ export function SharedDay({
                 maxLength={80}
                 placeholder={en ? 'One sentence about today' : 'Ein Satz zu deinem Tag'}
               />
-              <button className="ls-btn-primary" disabled={busy}>
+              <button className="ls-btn-primary w-full" disabled={busy}>
                 {en ? 'Share photo' : 'Tagesfoto teilen'}
               </button>
             </form>

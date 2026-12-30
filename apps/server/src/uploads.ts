@@ -107,6 +107,7 @@ export async function savePrivateUpload(
   buffer: Buffer,
   maxBytes: number,
   allowAudio = false,
+  sealed = false,
 ): Promise<{ storageKey: string; detected: DetectedMedia; finalBytes: number }> {
   if (buffer.length === 0) {
     throw new AppError(400, 'EMPTY_FILE', 'File is empty.');
@@ -115,6 +116,12 @@ export async function savePrivateUpload(
     throw new AppError(413, 'FILE_TOO_LARGE', 'File exceeds the maximum allowed size.');
   }
 
+  if (sealed) {
+    await ensureUploadDir(uploadDir);
+    const storageKey = randomUUID()+'.bin';
+    await fs.writeFile(resolveSafeStoragePath(uploadDir,storageKey),buffer,{mode:0o600});
+    return {storageKey,detected:{mimeType:'application/octet-stream',ext:'bin',width:null,height:null,isAudio:false},finalBytes:buffer.length};
+  }
   if (allowAudio) {
     const audio = detectAudioType(buffer);
     if (audio) {

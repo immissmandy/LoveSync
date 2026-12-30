@@ -1,3 +1,4 @@
+import {notifyPartner} from './world.js';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import {
@@ -130,6 +131,7 @@ export function registerChatRoutes(
 
     const dto = mapMessage(created);
     hub.emitToRoom(auth.roomId, 'message:new', dto);
+    void notifyPartner(prisma,auth.roomId,auth.participantId).catch(()=>{});
     return reply.status(201).send({ message: dto, duplicate: false });
   });
 
@@ -258,7 +260,7 @@ export function registerChatRoutes(
     async (req, reply) => {
       const auth = req.auth!;
       const query = req.query as { purpose?: string; durationSec?: string };
-      const allowedPurposes = ['general', 'chat', 'voice', 'memory', 'capsule', 'puzzle', 'drawing'];
+      const allowedPurposes = ['sealed', 'general', 'chat', 'voice', 'memory', 'capsule', 'puzzle', 'drawing'];
       const purpose = allowedPurposes.includes(query.purpose ?? '') ? query.purpose! : 'general';
       const allowAudio = purpose === 'voice' || purpose === 'chat';
       const parsedDur = query.durationSec ? Number.parseFloat(query.durationSec) : NaN;
@@ -274,6 +276,7 @@ export function registerChatRoutes(
         buffer,
         config.publicConfig.maxUploadBytes,
         allowAudio,
+        purpose === 'sealed',
       );
 
       const att = await prisma.attachment.create({

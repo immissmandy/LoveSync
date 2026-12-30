@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Copy, Link2, RefreshCw, Share2, KeyRound, Heart } from 'lucide-react';
 import {
@@ -44,6 +44,10 @@ export function OnboardingView({
   const [step, setStep] = useState<Step>(initialInviteCode ? 'join' : 'welcome');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [step]);
 
   // Form state
   const [displayName, setDisplayName] = useState('');
@@ -142,6 +146,7 @@ export function OnboardingView({
         method: 'POST',
         body: JSON.stringify({
           code: inviteInput,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           displayName: displayName.trim(),
           color,
           mascot,
@@ -201,9 +206,9 @@ export function OnboardingView({
   };
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center px-5 py-8 pt-safe pb-safe">
+    <div className="ls-onboarding mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center">
       {/* Subtle top language switch */}
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <img src="/icon.svg" alt="" className="h-8 w-8 rounded-xl border border-[var(--border)]" />
           <span className="font-display text-sm font-extrabold">{config.appName}</span>
@@ -214,7 +219,7 @@ export function OnboardingView({
               key={lang}
               type="button"
               onClick={() => setLanguage(lang)}
-              className="rounded-full px-2.5 py-1 text-xs font-extrabold uppercase"
+              aria-pressed={language === lang} className="min-h-10 min-w-11 rounded-full px-3 text-sm font-extrabold uppercase"
               style={{
                 background: language === lang ? 'var(--primary-soft)' : 'transparent',
                 color: language === lang ? 'var(--text)' : 'var(--text-muted)',
@@ -232,10 +237,10 @@ export function OnboardingView({
           animate={{ opacity: 1, y: 0 }}
           className="ls-card-elevated overflow-hidden p-6 text-center"
         >
-          <CosmosBannerIllustration className="mx-auto mb-1 w-full max-w-[300px]" />
+          <CosmosBannerIllustration className="mx-auto w-full max-w-[320px]" />
 
           {/* Two mascots drifting gently toward one another */}
-          <div className="my-2 flex items-center justify-center gap-2">
+          <div className="relative -mt-6 mb-5 flex items-center justify-center gap-2">
             <motion.div
               initial={{ x: -24 }}
               animate={{ x: 0 }}
@@ -260,9 +265,9 @@ export function OnboardingView({
             </motion.div>
           </div>
 
-          <h1 className="mt-2 text-2xl font-extrabold">{dict.onboarding.heroLine}</h1>
-          <p className="font-hand mt-1 text-xl text-[var(--primary)]">{config.tagline}</p>
-          <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
+          <h1 className="text-balance text-[1.7rem] leading-tight font-extrabold">{dict.onboarding.heroLine}</h1>
+
+          <p className="mt-3 text-pretty text-[15px] leading-relaxed text-[var(--text-muted)]">
             {dict.onboarding.heroSub}
           </p>
 
@@ -291,7 +296,7 @@ export function OnboardingView({
             </button>
             <button
               type="button"
-              className="mt-1 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)]"
+              className="min-h-11 inline-flex items-center justify-center gap-1.5 text-sm font-bold text-[var(--text-muted)] hover:text-[var(--text)]"
               onClick={() => {
                 setError(null);
                 setStep('recover');
@@ -328,7 +333,7 @@ export function OnboardingView({
           </div>
 
           {step === 'join' && (
-            <label className="mb-4 block">
+            <label className="mb-5 block">
               <span className="mb-1.5 block text-sm font-bold">{dict.onboarding.inviteCode}</span>
               <input
                 type="text"
@@ -344,7 +349,7 @@ export function OnboardingView({
             </label>
           )}
 
-          <label className="mb-4 block">
+          <label className="mb-5 block">
             <span className="mb-1.5 block text-sm font-bold">{dict.onboarding.displayName}</span>
             <input
               type="text"
@@ -360,7 +365,7 @@ export function OnboardingView({
 
           <div className="mb-4">
             <span className="mb-2 block text-sm font-bold">{dict.onboarding.yourColor}</span>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid max-w-xs grid-cols-5 justify-items-center gap-y-3 py-1">
               {PERSONAL_COLORS.map((hex) => (
                 <button
                   key={hex}
@@ -381,7 +386,7 @@ export function OnboardingView({
 
           <div className="mb-4">
             <span className="mb-2 block text-sm font-bold">{dict.onboarding.yourMascot}</span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {MASCOT_ANIMALS.map((m) => (
                 <button
                   key={m}
@@ -398,7 +403,7 @@ export function OnboardingView({
 
           <div className="mb-4">
             <span className="mb-2 block text-sm font-bold">{dict.onboarding.yourAccessory}</span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {MASCOT_ACCESSORIES.map((acc) => (
                 <button
                   key={acc}
@@ -415,7 +420,7 @@ export function OnboardingView({
 
           {step === 'create' && (
             <>
-              <label className="mb-4 block">
+              <label className="mb-5 block">
                 <span className="mb-1.5 block text-sm font-bold">
                   {dict.onboarding.roomName}{' '}
                   <span className="font-normal text-[var(--text-muted)]">({dict.common.optional})</span>

@@ -128,7 +128,7 @@ export function Mascot({
         <path d="M35 95 Q60 102 85 95" stroke={color} strokeWidth="5" strokeLinecap="round" opacity="0.6" />
       )}
 
-      {/* Eyes */}
+      <g className="mascot-eyes">
       {isSleepy ? (
         <g stroke="var(--ink)" strokeWidth="3.8" strokeLinecap="round">
           <path d="M40 65 Q46 70 52 65" fill="none" />
@@ -148,6 +148,7 @@ export function Mascot({
         </g>
       )}
 
+      </g>
       {/* Rosy cheeks */}
       <ellipse cx="34" cy="75" rx="7" ry="4.2" fill="var(--cheek)" opacity="0.62" />
       <ellipse cx="86" cy="75" rx="7" ry="4.2" fill="var(--cheek)" opacity="0.62" />

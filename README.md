@@ -1,7 +1,21 @@
 # LoveSync — Our little world
 
 Eine vollständige, selbstständig hostbare Progressive Web App (PWA) für Paare in Fernbeziehungen.  
-Ohne Registrierung, ohne E-Mail-Adressen, ohne Passwörter, ohne Werbung, ohne Tracking, ohne Push-Benachrichtigungen.
+Ohne Registrierung, ohne E-Mail-Adressen, ohne Passwörter, ohne Werbung, ohne Tracking. Push-Benachrichtigungen sind freiwillig und standardmäßig aus.
+
+## Gemeinsam nutzen
+
+- **Startseite** – Richtet unter „Zimmer einrichten“ euer Zimmer ein, kümmert euch um Mochi und lasst euren Garten wachsen. Die fünf Farbwelten gelten für beide.
+- **Zusammen** – Unter „Spiele für zwei“ teilt ihr einen Spielstand. Ein neues Spiel ersetzt die laufende Runde.
+- **Erinnerungen** – Kalender, Monatsalbum, Statistik und Entfernungskarte. Jede Person kann eine Stadt aus der Liste freigeben und die Freigabe zurücknehmen. GPS wird dafür nicht benötigt.
+- **Chat** – Über die drei Punkte könnt ihr Entwürfe einplanen, Rubbelkarten senden und Foto-Sticker verwalten. Geplante Nachrichten werden vom laufenden Server zugestellt. Nach einem Ausfall holt er fällige Nachrichten nach.
+- **Geräte & Datenschutz** – Die optionale WebAuthn-Sperre schützt die lokale Ansicht beim erneuten Öffnen. Sie ersetzt keine serverseitige Anmeldung. Die optionale Ende-zu-Ende-Verschlüsselung gilt für neue Chattexte und Chatmedien. Zimmerbilder, Kalender, Spielstände und andere Raumdaten liegen weiterhin auf dem Server.
+
+### Push und Sicherungen
+
+Für Web Push ein eigenes VAPID-Schlüsselpaar mit `npx web-push generate-vapid-keys` erzeugen und die drei VAPID-Werte in `.env` setzen. Die App benötigt HTTPS oder localhost. Der Push-Dienst erhält bei Aktivierung eine Benachrichtigung ohne Nachrichtentext.
+
+`bash scripts/encrypted-backup.sh` sichert PostgreSQL und Uploads der lokalen Compose-Instanz mit GnuPG. Beim ersten Lauf erzeugt das Skript einen Schlüssel unter `~/.config/lovesync/backup.key`. Diesen separat und geschützt aufbewahren. Die verschlüsselten Archive liegen unter `~/.local/share/lovesync/backups/`. Das Skript löscht keine alten Sicherungen. Für automatische Läufe das Skript per Timer einplanen. Die Datei `.env` muss separat gesichert werden.
 
 ## Kernfunktionen
 

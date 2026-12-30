@@ -76,6 +76,9 @@ enum MoodType {
 }
 
 model Room {
+  world Json @default("{}")
+  revision Int @default(0)
+  pending Scheduled[]
   plans Json @default("[]")
   id        String     @id @default(uuid())
   status    RoomStatus @default(OPEN)
@@ -169,6 +172,7 @@ model ParticipantSettings {
 }
 
 model Session {
+  push Json?
   id            String    @id @default(uuid())
   participantId String
   tokenHash     String    @unique
@@ -457,6 +461,7 @@ model TimeCapsule {
 }
 
 model OpenWhenLetter {
+  design String @default("gold")
   id          String    @id @default(uuid())
   roomId      String
   createdById String
@@ -574,4 +579,14 @@ model DailySurprise {
 
   @@unique([roomId, dateKey])
   @@index([roomId, dateKey])
+}
+
+model Scheduled {
+ id String @id @default(uuid())
+ roomId String
+ senderId String
+ text String
+ due DateTime
+ room Room @relation(fields:[roomId],references:[id],onDelete:Cascade)
+ @@index([due])
 }

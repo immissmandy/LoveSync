@@ -729,6 +729,7 @@ export function registerFeatureRoutes(
     const existing = await prisma.dateIdea.findFirst({ where: { id, roomId: auth.roomId } });
     if (!existing) throw new AppError(404, 'DATE_NOT_FOUND', 'Date idea not found.');
     await prisma.dateIdea.delete({ where: { id } });
+    hub.emitToRoom(auth.roomId, 'date:deleted', { id });
     return { ok: true };
   });
 
@@ -1046,6 +1047,7 @@ export function registerFeatureRoutes(
         createdById: auth.participantId,
         category: input.category,
         prompt: input.prompt,
+        design: input.design,
         message: input.message,
       },
     });

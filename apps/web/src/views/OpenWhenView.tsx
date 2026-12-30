@@ -23,6 +23,7 @@ export function OpenWhenView({
   onBack: () => void;
 }) {
   const { pushToast, triggerHeartBurst } = useUiStore();
+  const [design,setDesign]=useState('gold');
   const [letters, setLetters] = useState<OpenWhenLetterDTO[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [category, setCategory] = useState<OpenWhenCategory>('tired');
@@ -55,7 +56,7 @@ export function OpenWhenView({
     try {
       await apiFetch('/api/open-when', {
         method: 'POST',
-        body: JSON.stringify({ category, prompt: prompt.trim(), message: message.trim() }),
+        body: JSON.stringify({ design,category, prompt: prompt.trim(), message: message.trim() }),
       });
       setMessage('');
       setShowForm(false);
@@ -120,6 +121,7 @@ export function OpenWhenView({
             placeholder={dict.openWhen.promptPlaceholder}
             className="ls-input"
           />
+          <div className="flex gap-2">{['rose','gold','sky'].map(style=><button type="button" className={'ls-chip letter-'+style} key={style} data-active={style===design} onClick={()=>setDesign(style)}>{style==='rose'?'🌹 Rose':style==='gold'?'🕯 Gold':'🪶 Sky'}</button>)}</div>
           <textarea
             rows={4}
             required
@@ -127,7 +129,7 @@ export function OpenWhenView({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder={dict.openWhen.messagePlaceholder}
-            className="ls-input resize-none"
+            className={'ls-input resize-none letter-'+design}
           />
           <button type="submit" className="ls-btn-primary w-full">
             {dict.openWhen.seal}
@@ -152,7 +154,7 @@ export function OpenWhenView({
                 </div>
                 <h2 className="font-display text-base font-extrabold">{l.prompt}</h2>
                 {l.isOpen ? (
-                  <p className="mt-3 rounded-2xl bg-[var(--butter)] p-3 text-left text-sm whitespace-pre-wrap" style={{ color: 'var(--butter-ink)' }}>
+                  <p className={'mt-3 rounded-2xl p-4 text-left whitespace-pre-wrap break-words letter-'+l.design}>
                     {l.message}
                   </p>
                 ) : (

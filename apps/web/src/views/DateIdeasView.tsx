@@ -1,6 +1,7 @@
+import { DateTimeCard } from '../components/DateTimeCard.js';
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Heart, Plus, Trash2, Calendar } from 'lucide-react';
+import { Heart, Plus, Trash2 } from 'lucide-react';
 import type { BootstrapDTO, DateIdeaDTO } from '@lovesync/shared';
 import { SubpageHeader } from '../components/Ui.js';
 import { apiFetch } from '../lib/api.js';
@@ -17,7 +18,7 @@ export function DateIdeasView({
   dict: Dictionary;
   onBack: () => void;
 }) {
-  const { pushToast, triggerHeartBurst } = useUiStore();
+  const { language, pushToast, triggerHeartBurst, setTogetherView } = useUiStore();
   const [dates, setDates] = useState<DateIdeaDTO[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -38,9 +39,11 @@ export function DateIdeasView({
       load().catch(() => {});
     };
     socket.on('date:updated', onUpdated);
+    socket.on('date:deleted', onUpdated);
     socket.on('date:matched', onMatched);
     return () => {
       socket.off('date:updated', onUpdated);
+      socket.off('date:deleted', onUpdated);
       socket.off('date:matched', onMatched);
     };
   }, [pushToast, triggerHeartBurst]);
@@ -68,13 +71,28 @@ export function DateIdeasView({
     await load();
   };
 
+  const en = language === 'en';
+  const [saving, setSaving] = useState(false);
   const updateSchedule = async (id: string, value: string) => {
-    await apiFetch(`/api/dates/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ scheduledFor: value ? new Date(`${value}T19:00:00Z`).toISOString() : null }),
-    });
-    await load();
+    setSaving(true);
+    try {
+      await apiFetch('/api/dates/' + id, {
+        method: 'PATCH',
+        body: JSON.stringify({ scheduledFor: value ? new Date(value).toISOString() : null }),
+      });
+      await load();
+      pushToast(en ? 'Schedule updated' : 'Termin aktualisiert', 'success');
+    } catch {
+      pushToast(dict.common.unknownError, 'error');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  function localValue(iso: string) {
+    const date = new Date(iso);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
 
   const removeIdea = async (id: string) => {
     await apiFetch(`/api/dates/${id}`, { method: 'DELETE' });
@@ -85,6 +103,9 @@ export function DateIdeasView({
     <div className="space-y-4">
       <SubpageHeader title={dict.dates.title} onBack={onBack} backLabel={dict.common.back} />
 
+      <button className="ls-btn-soft w-full" onClick={() => setTogetherView('plans')}>
+        {en ? 'Find time together' : 'Gemeinsame Zeit finden'} →
+      </button>
       <form onSubmit={handleAdd} className="ls-card space-y-3 p-4">
         <h2 className="text-sm font-extrabold">{dict.dates.addTitle}</h2>
         <input
@@ -176,18 +197,29 @@ export function DateIdeasView({
                     {idea.myVote ? dict.dates.removeVote : dict.dates.interested}
                   </button>
 
-                  {matched && (
-                    <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)]">
-                      <Calendar className="h-3.5 w-3.5" />
-                      <input
-                        type="date"
-                        value={idea.scheduledFor ? idea.scheduledFor.slice(0, 10) : ''}
-                        onChange={(e) => updateSchedule(idea.id, e.target.value)}
-                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs"
-                      />
-                    </label>
-                  )}
                 </div>
+                {idea.scheduledFor && <DateTimeCard data={data} at={idea.scheduledFor} />}
+                <details key={idea.scheduledFor} className="mt-2">
+                  <summary className="cursor-pointer py-2 text-sm font-bold text-[var(--primary-strong)]">
+                    {idea.scheduledFor ? (en ? 'Change time' : 'Termin ändern') : (en ? 'Plan a date' : 'Termin planen')}
+                  </summary>
+                  <form className="space-y-2" onSubmit={event => {
+                    event.preventDefault();
+                    const value = new FormData(event.currentTarget).get('date');
+                    if (typeof value === 'string') void updateSchedule(idea.id, value);
+                  }}>
+                    <label className="block text-sm">
+                      {en ? 'Device time' : 'Gerätezeit'} · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                      <input type="datetime-local" name="date" required className="ls-input mt-1"
+                        defaultValue={idea.scheduledFor ? localValue(idea.scheduledFor) : ''} />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button className="ls-btn-primary" disabled={saving}>{dict.common.save}</button>
+                      {idea.scheduledFor && <button type="button" className="ls-btn-secondary" disabled={saving}
+                        onClick={() => updateSchedule(idea.id, '')}>{en ? 'Clear time' : 'Termin entfernen'}</button>}
+                    </div>
+                  </form>
+                </details>
               </motion.article>
             );
           })}

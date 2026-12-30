@@ -1,3 +1,5 @@
+import {ChatMedia} from './ChatExtras.js';
+import {Journal} from './Journal.js';
 import {SharedDay, AlbumText} from './SharedDay.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Heart, Plus, Trash2, Calendar, List, Download, ImagePlus } from 'lucide-react';
@@ -22,6 +24,7 @@ export function MemoriesView({
   data: BootstrapDTO;
   dict: Dictionary;
 }) {
+  const albumLanguage = useUiStore(state=>state.language);
   const { pushToast, setTogetherView } = useUiStore();
   const [memories, setMemories] = useState<MemoryDTO[]>([]);
   const [view, setView] = useState<'timeline' | 'calendar'>('timeline');
@@ -167,28 +170,32 @@ export function MemoriesView({
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-2 px-1 pt-1">
+      <header className="flex flex-wrap items-end justify-between gap-4 px-1 pt-1">
         <div>
           <p className="font-hand text-2xl leading-none text-[var(--primary)]">
             {dict.memories.timeline} &amp; {dict.memories.calendar}
           </p>
           <h1 className="mt-0.5 text-[28px] font-extrabold tracking-tight">{dict.memories.title}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
           <button
             type="button"
-            className="ls-btn-secondary text-xs min-h-[40px] px-3"
+            className="ls-btn-secondary text-sm"
             onClick={exportMemories}
             aria-label={dict.common.export}
           >
             <Download className="h-4 w-4" />
           </button>
-          <button type="button" className="ls-btn-primary text-xs min-h-[40px] px-3.5" onClick={() => setAddOpen(true)}>
+          <button type="button" className="ls-btn-primary flex-1 text-sm" onClick={() => setAddOpen(true)}>
             <Plus className="h-4 w-4" />
             {dict.common.add}
           </button>
         </div>
       </header>
+      <details className="ls-card p-4">
+        <summary className="cursor-pointer font-bold">{albumLanguage==='en'?'Calendar, map & monthly album':'Kalender, Karte & Monatsalbum'}</summary>
+        <div className="mt-4"><Journal/></div>
+      </details>
       <SharedDay data={data}/>
 
       {/* View toggle + Filters */}
@@ -329,7 +336,7 @@ export function MemoriesView({
                     transform: `translateX(-50%) rotate(${idx % 2 === 0 ? -2.5 : 2.5}deg)`,
                   }}
                 />
-                {m.attachment?.mimeType.startsWith("audio/") ? <audio controls src={m.attachment.url} className="w-full" onClick={e=>e.stopPropagation()}/> : m.attachment && (
+                {m.attachment?.mimeType==='application/octet-stream'?<ChatMedia roomId={data.room.id} file={m.attachment} zoom={setLightboxSrc}/>:m.attachment?.mimeType.startsWith("audio/") ? <audio controls src={m.attachment.url} className="w-full" onClick={e=>e.stopPropagation()}/> : m.attachment && (
                   <div className="mb-3 overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-1.5">
                     <img
                       src={m.attachment.url}
@@ -383,7 +390,7 @@ export function MemoriesView({
       <Sheet open={Boolean(selected)} onClose={() => setSelected(null)} title={selected?.title}>
         {selected && (
           <div className="space-y-4">
-            {selected.attachment?.mimeType.startsWith("audio/") ? <audio controls src={selected.attachment.url} className="w-full" onClick={e=>e.stopPropagation()}/> : selected.attachment && (
+            {selected.attachment?.mimeType==='application/octet-stream'?<ChatMedia roomId={data.room.id} file={selected.attachment} zoom={setLightboxSrc}/>:selected.attachment?.mimeType.startsWith("audio/") ? <audio controls src={selected.attachment.url} className="w-full" onClick={e=>e.stopPropagation()}/> : selected.attachment && (
               <button
                 type="button"
                 className="block w-full overflow-hidden rounded-2xl"

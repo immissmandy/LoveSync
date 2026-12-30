@@ -1,3 +1,4 @@
+import { WorldProvider } from './lib/world.js';
 import { PlansView } from './views/PlansView.js';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -89,7 +90,7 @@ export function App() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, [tab, togetherView]);
+  }, [tab, togetherView, authData?.room.id]);
 
   useEffect(() => {
     const mql = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -290,11 +291,12 @@ export function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] lg:pl-64" data-theme-choice={theme}>
+    <WorldProvider data={authData} key={authData.me.id}>
+    <div className="ls-app min-h-[100dvh] lg:pl-64" data-theme-choice={theme}>
       <ToastHost toasts={toasts} onDismiss={dismissToast} />
       <HeartBurstOverlay triggerKey={heartBurstAt} />
 
-      <main className="mx-auto w-full max-w-2xl px-4 pt-3 pt-safe pb-28 lg:max-w-4xl lg:py-6 lg:pb-10">
+      <main className="ls-main mx-auto w-full max-w-2xl lg:max-w-4xl">
         <ConnectionBanner
           online={online}
           socketConnected={socketConnected}
@@ -331,5 +333,6 @@ export function App() {
         tagline={config.tagline}
       />
     </div>
+    </WorldProvider>
   );
 }

@@ -66,7 +66,7 @@ export async function apiFetch<T>(
 
 export async function uploadPrivateImage(
   blob: Blob,
-  purpose: 'chat' | 'voice' | 'memory' | 'capsule' | 'puzzle' | 'drawing',
+  purpose: 'sealed' | 'chat' | 'voice' | 'memory' | 'capsule' | 'puzzle' | 'drawing',
   filename = 'image.png',
   durationSec?: number,
 ) {
